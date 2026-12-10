@@ -705,34 +705,33 @@
   </div>
 
   <!-- ===================================================================== -->
-  <!-- MODAL INICIAL: INICIO DE SESIÓN (FIREBASE AUTH)                       -->
+  <!-- MODAL INICIAL: INICIO DE SESIÓN                                       -->
   <!-- ===================================================================== -->
   <div id="roleSelectModal" class="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="candelaria-card rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl space-y-6">
+    <div class="candelaria-card rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl space-y-5">
       <div class="text-center">
         <img
           src="images/Logocande1.webp"
           alt="Logo Candelaria Sabor y Sazón"
-          class="w-20 h-20 rounded-full object-cover border-2 border-[#e5c100] mx-auto mb-3 shadow-lg"
+          class="w-16 h-16 rounded-full object-cover border-2 border-[#e5c100] mx-auto mb-3 shadow-lg"
         />
         <span class="text-xs font-extrabold uppercase tracking-wider text-[#e5c100]">Candelaria Sabor y Sazón</span>
         <h2 class="text-2xl font-black text-white mt-1">Iniciar Sesión</h2>
-        <p class="text-xs text-[#c4d0b8] mt-1">Ingresa con tu cuenta autorizada del sistema.</p>
       </div>
 
       <form id="loginForm" class="space-y-4">
         <div>
-          <label for="loginEmail" class="block text-xs font-extrabold text-[#c4d0b8] uppercase mb-1.5">Correo electrónico</label>
-          <input id="loginEmail" type="email" autocomplete="email" required placeholder="usuario@centralcandess.com" class="w-full candelaria-input rounded-xl px-3.5 py-2.5 text-sm font-bold focus:outline-none" />
+          <label for="loginEmail" class="block text-xs font-extrabold text-[#c4d0b8] uppercase mb-1.5">Correo</label>
+          <input id="loginEmail" type="email" autocomplete="email" required placeholder="Ingresa tu correo" class="w-full candelaria-input rounded-xl px-3.5 py-2.5 text-sm font-bold focus:outline-none" />
         </div>
 
         <div>
-          <label for="loginPass" class="block text-xs font-extrabold text-[#c4d0b8] uppercase mb-1.5">Contraseña</label>
-          <input id="loginPass" type="password" autocomplete="current-password" required placeholder="••••••••" class="w-full candelaria-input rounded-xl px-3.5 py-2.5 text-sm font-bold focus:outline-none" />
+          <label for="loginPass" class="block text-xs font-extrabold text-[#c4d0b8] uppercase mb-1.5">Clave</label>
+          <input id="loginPass" type="password" autocomplete="current-password" required placeholder="Ingresa tu clave" class="w-full candelaria-input rounded-xl px-3.5 py-2.5 text-sm font-bold focus:outline-none" />
         </div>
 
         <button type="submit" class="w-full candelaria-btn-primary font-black py-3.5 rounded-xl text-base shadow-lg transition cursor-pointer">
-          Entrar al Sistema →
+          Entrar →
         </button>
       </form>
     </div>
