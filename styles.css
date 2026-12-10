@@ -1,101 +1,149 @@
-/* =========================================================================
-   PALETA OFICIAL CANDELARIA SABOR & SAZÓN + MENÚ LATERAL FIJO
-   ========================================================================= */
 :root {
-  --cande-bg-canvas: #050d03;
-  --cande-bg-card: #0e1e0a;
-  --cande-bg-surface: #162e10;
-  --cande-bg-input: #12260d;
-  --cande-border: #284715;
-  --cande-gold: #e5c100;
-  --cande-gold-hover: #f2cf0c;
-  --cande-gold-soft: rgba(229, 193, 0, 0.16);
-  --cande-green: #5b8c2a;
-  --cande-green-hover: #6ba333;
-  --cande-green-soft: rgba(91, 140, 42, 0.22);
-  --cande-text: #f4f4e6;
-  --cande-text-muted: #b8c4ab;
-  --cande-sidebar-w: 16rem;
-  --cande-sidebar-collapsed-w: 5.25rem;
+  --candelaria-bg-deep: #081205;
+  --candelaria-bg-forest: #0e1e09;
+  --candelaria-card: #12260d;
+  --candelaria-surface: #091506;
+  --candelaria-border: #284715;
+  --candelaria-gold: #e5c100;
+  --candelaria-amber: #c88a0b;
+  --candelaria-leaf: #5b8c2a;
+  --candelaria-leaf-bright: #a7e068;
+  --candelaria-cream: #f4f4e6;
+  --candelaria-muted: #c4d0b8;
+  --candelaria-brown: #241403;
 }
 
-body.candelaria-body {
-  background-color: var(--cande-bg-canvas);
-  background-image:
-    radial-gradient(circle at 12% 8%, rgba(229, 193, 0, 0.08), transparent 36%),
-    radial-gradient(circle at 88% 18%, rgba(91, 140, 42, 0.12), transparent 40%);
-  color: var(--cande-text);
-  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+@layer base {
+  body.candelaria-body {
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background-color: var(--candelaria-bg-deep);
+    color: var(--candelaria-cream);
+  }
+
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
 }
 
-h1, h2, h3, .font-display {
-  font-family: 'Fredoka', 'Plus Jakarta Sans', sans-serif;
+.login-backdrop {
+  background-image: linear-gradient(
+      145deg,
+      rgba(8, 20, 5, 0.88) 0%,
+      rgba(16, 38, 10, 0.82) 55%,
+      rgba(7, 16, 5, 0.92) 100%
+    ),
+    url('images/Ingredientes.webp');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
 }
 
-.candelaria-card {
-  background-color: rgba(14, 30, 10, 0.94);
-  border: 1px solid var(--cande-border);
+.candelaria-main-bg {
+  background-image: linear-gradient(
+      155deg,
+      rgba(8, 18, 5, 0.91) 0%,
+      rgba(14, 30, 9, 0.88) 50%,
+      rgba(7, 16, 5, 0.94) 100%
+    ),
+    url('images/Ingredientes.webp');
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+  background-repeat: no-repeat;
 }
 
-.candelaria-surface {
-  background-color: var(--cande-bg-surface);
-  border: 1px solid rgba(111, 155, 50, 0.28);
+.candelaria-pill-tag {
+  background-color: var(--candelaria-surface);
+  border: 1.5px solid rgba(229, 193, 0, 0.55);
+  color: var(--candelaria-gold);
+  padding: 0.35rem 1rem;
+  border-radius: 9999px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  box-shadow: 0 6px 16px -4px rgba(0, 0, 0, 0.6);
+  user-select: none;
 }
 
-.candelaria-input {
-  background-color: var(--cande-bg-input);
-  border: 1px solid #32591b;
-  color: var(--cande-text);
+.candelaria-header {
+  background-color: rgba(10, 22, 7, 0.98);
+  border-bottom: 1px solid var(--candelaria-border);
 }
 
-.candelaria-input:focus {
-  border-color: var(--cande-gold);
-  box-shadow: 0 0 0 2px rgba(229, 193, 0, 0.2);
+.header-clock-box {
+  background-color: rgba(9, 21, 6, 0.95);
+  border: 1.5px solid rgba(229, 193, 0, 0.45);
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.65);
 }
 
-.candelaria-btn-primary {
-  background-color: var(--cande-gold);
-  color: #091405;
+.metric-pill {
+  min-height: 2.5rem;
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.55);
 }
 
-.candelaria-btn-primary:hover {
-  background-color: var(--cande-gold-hover);
+.table-dir-cell {
+  max-width: 175px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.candelaria-btn-secondary {
-  background-color: var(--cande-bg-surface);
-  border: 1px solid #355d1d;
-  color: var(--cande-text);
+.candelaria-sidebar {
+  width: 14.5rem;
+  background-color: rgba(9, 20, 6, 0.99);
+  border-right: 1px solid var(--candelaria-border);
+  transition: width 0.22s ease, transform 0.22s ease;
 }
 
-.candelaria-btn-secondary:hover {
-  background-color: #1e3d16;
+.sidebar-toggle-logo {
+  border: 1px solid rgba(229, 193, 0, 0.35);
+  background-color: var(--candelaria-surface);
 }
 
-/* =========================================================================
-   MENÚ LATERAL FIJO (ESCRITORIO Y MÓVIL)
-   ========================================================================= */
+.sidebar-toggle-logo:hover {
+  border-color: var(--candelaria-gold);
+}
+
+.sidebar-toggle-img {
+  width: 5.5rem;
+  height: 3.25rem;
+  transition: width 0.2s ease, height 0.2s ease;
+}
+
+.sidebar-badge {
+  background-color: var(--candelaria-surface);
+  border: 1px solid rgba(229, 193, 0, 0.45);
+  color: var(--candelaria-gold);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  padding: 0.22rem 0.6rem;
+  border-radius: 9999px;
+}
+
 @media (min-width: 1024px) {
-  .app-main {
-    margin-left: var(--cande-sidebar-w);
-    transition: margin-left 0.2s ease;
+  .app-shell.is-sidebar-collapsed .candelaria-sidebar {
+    width: 4.5rem;
   }
 
-  .app-shell.is-sidebar-collapsed .app-sidebar {
-    width: var(--cande-sidebar-collapsed-w);
-  }
-
-  .app-shell.is-sidebar-collapsed .app-main {
-    margin-left: var(--cande-sidebar-collapsed-w);
-  }
-
-  .app-shell.is-sidebar-collapsed .sidebar-brand-text,
-  .app-shell.is-sidebar-collapsed .sidebar-label,
-  .app-shell.is-sidebar-collapsed .sidebar-voice-box {
+  .app-shell.is-sidebar-collapsed .nav-label,
+  .app-shell.is-sidebar-collapsed .sidebar-badge {
     display: none;
   }
 
-  .app-shell.is-sidebar-collapsed .nav-btn {
+  .app-shell.is-sidebar-collapsed .sidebar-toggle-img {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+
+  .app-shell.is-sidebar-collapsed .nav-btn,
+  .app-shell.is-sidebar-collapsed .candelaria-sidebar button[data-action] {
     justify-content: center;
     padding-left: 0.5rem;
     padding-right: 0.5rem;
@@ -103,247 +151,343 @@ h1, h2, h3, .font-display {
 }
 
 @media (max-width: 1023px) {
-  .app-sidebar {
+  .candelaria-sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    height: 100vh;
     transform: translateX(-100%);
   }
 
-  .app-shell.is-mobile-sidebar-open .app-sidebar {
+  .app-shell.is-mobile-sidebar-open .candelaria-sidebar {
     transform: translateX(0);
+    box-shadow: 20px 0 40px rgba(0, 0, 0, 0.75);
   }
 }
 
-/* =========================================================================
-   PÍLDORAS DE INVENTARIO Y PUNTO DE EQUILIBRIO
-   ========================================================================= */
+.voice-select option {
+  background-color: var(--candelaria-surface);
+  color: var(--candelaria-cream);
+}
+
+.candelaria-card {
+  background-color: rgba(18, 38, 13, 0.94);
+  border: 1px solid var(--candelaria-border);
+  backdrop-filter: blur(4px);
+}
+
+.candelaria-surface {
+  background-color: rgba(9, 21, 6, 0.92);
+  border: 1px solid rgba(78, 122, 39, 0.35);
+}
+
+.candelaria-input {
+  background-color: var(--candelaria-surface);
+  border: 1px solid var(--candelaria-border);
+  color: var(--candelaria-cream);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.candelaria-input:focus {
+  border-color: var(--candelaria-gold);
+  box-shadow: 0 0 0 2px rgba(229, 193, 0, 0.2);
+}
+
+.candelaria-btn-primary {
+  background-color: var(--candelaria-gold);
+  color: var(--candelaria-bg-deep);
+  box-shadow: 0 10px 20px -5px rgba(200, 138, 11, 0.28);
+}
+
+.candelaria-btn-primary:hover {
+  background-color: #f2cf14;
+}
+
+.candelaria-btn-secondary {
+  background-color: #193412;
+  border: 1px solid var(--candelaria-border);
+  color: var(--candelaria-cream);
+}
+
+.candelaria-btn-secondary:hover {
+  background-color: #214318;
+}
+
+.toast-item {
+  pointer-events: auto;
+  border-width: 1px;
+  border-radius: 1rem;
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.65);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.toast-item.is-hiding {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.toast--success {
+  background-color: rgba(16, 38, 11, 0.97);
+  border-color: rgb(132, 204, 22);
+  color: rgb(217, 249, 157);
+}
+
+.toast--error {
+  background-color: rgba(69, 10, 10, 0.96);
+  border-color: rgb(239, 68, 68);
+  color: rgb(254, 202, 202);
+}
+
+.toast--warning {
+  background-color: rgba(54, 34, 4, 0.97);
+  border-color: var(--candelaria-gold);
+  color: rgb(254, 240, 138);
+}
+
+.toast--info {
+  background-color: rgba(11, 25, 8, 0.97);
+  border-color: rgb(111, 155, 50);
+  color: var(--candelaria-cream);
+}
+
+.stock-pill {
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
 .stock-pill.is-low {
-  border-color: rgba(248, 113, 113, 0.75);
-  background-color: rgba(127, 29, 29, 0.35);
+  border-color: rgb(239, 68, 68);
+  background-color: rgba(69, 10, 10, 0.45);
+}
+
+.eq-pill {
+  transition: all 0.25s ease;
 }
 
 .eq-pill--pending {
-  background-color: rgba(229, 193, 0, 0.14);
-  border: 1px solid rgba(229, 193, 0, 0.45);
-  color: #fde047;
+  background-color: var(--candelaria-surface);
+  border: 1px solid var(--candelaria-border);
+  color: var(--candelaria-cream);
+}
+
+.eq-pill--pending #textoEquilibrio {
+  color: var(--candelaria-gold);
 }
 
 .eq-pill--reached {
-  background-color: rgba(91, 140, 42, 0.28);
-  border: 1px solid rgba(167, 224, 104, 0.65);
-  color: #c7f08c;
+  background-color: var(--candelaria-leaf);
+  border: 1px solid var(--candelaria-leaf-bright);
+  color: var(--candelaria-cream);
+  box-shadow: 0 10px 15px -3px rgba(91, 140, 42, 0.35);
 }
 
-/* =========================================================================
-   ESCENARIO DE COCINA
-   ========================================================================= */
+.eq-pill--reached #textoEquilibrio {
+  color: #ffffff;
+}
+
+.kitchen-stage {
+  background-color: rgba(18, 38, 13, 0.95);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
 .kitchen-stage--idle {
-  background: linear-gradient(145deg, rgba(14, 30, 10, 0.95), rgba(22, 46, 16, 0.9));
-  border: 2px dashed rgba(111, 155, 50, 0.45);
+  border: 2px solid var(--candelaria-border);
 }
 
 .kitchen-stage--active {
-  background: linear-gradient(145deg, rgba(18, 38, 13, 0.98), rgba(30, 58, 18, 0.95));
-  border: 2px solid var(--cande-gold);
+  border: 2px solid var(--candelaria-gold);
+  box-shadow: 0 25px 50px -12px rgba(229, 193, 0, 0.14);
 }
 
-/* =========================================================================
-   BADGES Y FILAS DE TABLA
-   ========================================================================= */
 .status-badge {
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.375rem;
+  font-weight: 700;
   display: inline-block;
-  padding: 0.2rem 0.6rem;
-  border-radius: 999px;
-  font-size: 0.72rem;
-  font-weight: 800;
-}
-
-.status-badge--pendiente {
-  background-color: rgba(229, 193, 0, 0.18);
-  color: #fde047;
-  border: 1px solid rgba(229, 193, 0, 0.45);
-}
-
-.status-badge--reparto {
-  background-color: rgba(56, 189, 248, 0.18);
-  color: #7dd3fc;
-  border: 1px solid rgba(56, 189, 248, 0.45);
 }
 
 .status-badge--entregado {
   background-color: rgba(91, 140, 42, 0.28);
   color: #c7f08c;
-  border: 1px solid rgba(167, 224, 104, 0.5);
+  border: 1px solid rgba(167, 224, 104, 0.45);
+}
+
+.status-badge--reparto {
+  background-color: rgba(200, 138, 11, 0.22);
+  color: #fde047;
+  border: 1px solid rgba(229, 193, 0, 0.45);
+}
+
+.status-badge--pendiente {
+  background-color: rgba(56, 189, 248, 0.16);
+  color: #bae6fd;
+  border: 1px solid rgba(56, 189, 248, 0.35);
 }
 
 .status-badge--cancelado {
-  background-color: rgba(239, 68, 68, 0.2);
-  color: #fca5a5;
+  background-color: rgba(239, 68, 68, 0.22);
+  color: rgb(252, 165, 165);
   border: 1px solid rgba(239, 68, 68, 0.45);
 }
 
 .buy-badge--pagado {
-  background-color: rgba(91, 140, 42, 0.25);
+  background-color: rgba(91, 140, 42, 0.28);
   color: #c7f08c;
 }
 
 .buy-badge--debe {
-  background-color: rgba(229, 193, 0, 0.2);
-  color: #fde047;
+  background-color: rgba(239, 68, 68, 0.22);
+  color: rgb(252, 165, 165);
 }
 
 .order-row--selected {
-  background-color: rgba(229, 193, 0, 0.18) !important;
+  background-color: rgba(229, 193, 0, 0.16) !important;
   outline: 1px solid rgba(229, 193, 0, 0.55);
 }
 
-.table-dir-cell {
-  max-width: 220px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* =========================================================================
-   NOTIFICACIONES TOAST
-   ========================================================================= */
-.toast-container {
-  position: fixed;
-  top: 4.5rem;
-  right: 1rem;
-  z-index: 70;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  max-width: 24rem;
-}
-
-.toast-item {
-  background-color: #10230b;
-  color: #f4f4e6;
-  border: 1px solid #457322;
-  border-left: 4px solid var(--cande-gold);
-  border-radius: 0.85rem;
-  padding: 0.75rem 1rem;
-  font-size: 0.82rem;
-  font-weight: 700;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
-  transition: opacity 0.25s ease, transform 0.25s ease;
-}
-
-.toast-item.toast--success {
-  border-left-color: #a7e068;
-}
-
-.toast-item.toast--warning {
-  border-left-color: #facc15;
-}
-
-.toast-item.toast--error {
-  border-left-color: #f87171;
-}
-
-.toast-item.is-hiding {
-  opacity: 0;
-  transform: translateX(12px);
-}
-
-/* =========================================================================
-   ÁREA DE IMPRESIÓN DE TICKET Y CIERRE DE BALANCE
-   ========================================================================= */
 .ticket-print-area {
   display: none;
 }
 
 @media print {
-  body > *:not(#ticketPrintArea) {
+  @page {
+    margin: 8mm;
+  }
+
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .no-print {
     display: none !important;
   }
 
-  #ticketPrintArea {
-    display: block !important;
-    position: static !important;
+  .ticket-print-area {
+    display: flex !important;
+    justify-content: center;
+    align-items: flex-start;
     width: 100%;
-    color: #000;
-    background: #fff;
+    padding: 0;
+    margin: 0;
+    background: #ffffff !important;
   }
 
   .ticket-card {
-    max-width: 80mm;
-    margin: 0 auto;
-    padding: 8px;
-    font-family: 'Plus Jakarta Sans', sans-serif;
-  }
-
-  .ticket-logo {
-    width: 56px;
-    height: 56px;
-    object-fit: cover;
-    margin: 0 auto 6px;
-    display: block;
-  }
-
-  .ticket-divider {
-    border-top: 1px dashed #000;
-    margin: 8px 0;
-  }
-
-  .ticket-label {
-    font-size: 10px;
-    font-weight: 800;
-    letter-spacing: 0.05em;
-  }
-
-  .ticket-value-main {
-    font-size: 16px;
-    font-weight: 900;
-  }
-
-  .ticket-value-dir {
-    font-size: 12px;
-    font-weight: 700;
-  }
-
-  .ticket-two-cols {
-    display: flex;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  .ticket-items-list {
-    font-size: 12px;
-    font-weight: 800;
-  }
-
-  .ticket-total-amount {
-    font-size: 15px;
-    font-weight: 900;
-  }
-
-  .ticket-thanks {
+    width: 100%;
+    max-width: 340px;
+    border: 2px dashed #222222;
+    padding: 14px 12px;
     text-align: center;
-    font-size: 11px;
-    font-weight: 800;
-    margin-top: 6px;
+    color: #000000;
+    background: #ffffff;
+    font-family: 'Inter', Arial, sans-serif;
   }
 
   .balance-print-card {
-    max-width: 210mm;
-    margin: 0 auto;
-    padding: 16px;
-    font-family: 'Plus Jakarta Sans', sans-serif;
+    width: 100%;
+    max-width: 720px;
+    border: 2px solid #222222;
+    padding: 20px;
+    text-align: left;
+    color: #000000;
+    background: #ffffff;
+    font-family: 'Inter', Arial, sans-serif;
   }
 
   .balance-print-row {
     display: flex;
     justify-content: space-between;
-    gap: 12px;
-    padding: 6px 0;
-    border-bottom: 1px solid #ddd;
-    font-size: 12px;
+    padding: 5px 0;
+    border-bottom: 1px dashed #cccccc;
+    font-size: 13px;
   }
 
   .balance-print-row--total {
-    font-size: 14px;
     font-weight: 900;
-    border-bottom: 2px solid #000;
+    font-size: 15px;
+    border-top: 2px solid #000000;
+    border-bottom: 2px solid #000000;
+    margin-top: 4px;
+    padding: 8px 0;
+  }
+
+  .ticket-logo {
+    width: 68px;
+    height: 68px;
+    object-fit: contain;
+    margin: 0 auto 6px auto;
+    display: block;
+  }
+
+  .ticket-divider {
+    border-top: 1.5px dashed #333333;
+    margin: 10px 0;
+  }
+
+  .ticket-label {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #333333;
+    margin-bottom: 2px;
+  }
+
+  .ticket-value-main {
+    font-size: 16px;
+    font-weight: 900;
+    color: #000000;
+    word-break: break-word;
+  }
+
+  .ticket-value-dir {
+    font-size: 13px;
+    font-weight: 700;
+    color: #000000;
+    word-break: break-word;
+  }
+
+  .ticket-two-cols {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    align-items: center;
+    text-align: center;
+  }
+
+  .ticket-col {
+    padding: 4px 6px;
+  }
+
+  .ticket-col--left {
+    border-right: 1.5px dashed #333333;
+  }
+
+  .ticket-items-list {
+    font-size: 13px;
+    font-weight: 800;
+    line-height: 1.35;
+    color: #000000;
+  }
+
+  .ticket-total-amount {
+    font-size: 17px;
+    font-weight: 900;
+    color: #000000;
+  }
+
+  .ticket-thanks {
+    font-size: 12px;
+    font-weight: 800;
+    font-style: italic;
+    color: #111111;
+    margin-top: 4px;
   }
 }
