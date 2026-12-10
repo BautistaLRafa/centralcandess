@@ -44,7 +44,6 @@
   background-repeat: no-repeat;
 }
 
-/* Fondo de todo el main con la imagen Ingredientes opacada por degradado */
 .candelaria-main-bg {
   background-image: linear-gradient(
       155deg,
@@ -77,9 +76,22 @@
   border-bottom: 1px solid var(--candelaria-border);
 }
 
+.header-clock-box {
+  background-color: rgba(9, 21, 6, 0.95);
+  border: 1.5px solid rgba(229, 193, 0, 0.45);
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.65);
+}
+
 .metric-pill {
   min-height: 2.65rem;
   box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.55);
+}
+
+.table-dir-cell {
+  max-width: 175px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .candelaria-sidebar {
