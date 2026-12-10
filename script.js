@@ -5,7 +5,7 @@ const PRECIO_PASTEL = 22000;
 const SABORES = ['pollo', 'cerdo', 'mixto'];
 const REPARTIDORES = ['Mateo', 'Rafael'];
 const LOW_STOCK_THRESHOLD = 5;
-const STORAGE_KEY = 'pasteles_sistema_historial_v1';
+const STORAGE_KEY = 'pasteles_sistema_historial_v2';
 const VOICE_PREF_KEY = 'centralcandess_voz_seleccionada';
 const VOICE_SPEED_KEY = 'centralcandess_voz_velocidad';
 const SIDEBAR_PREF_KEY = 'centralcandess_sidebar_colapsado';
@@ -21,7 +21,7 @@ const CREDENCIALES_USUARIOS = {
   admin: {
     clave: 'Candess',
     nombre: 'Admin',
-    vistasPermitidas: ['cocina', 'pedidos', 'domiciliario', 'balance', 'sheets'],
+    vistasPermitidas: ['jornada', 'cocina', 'pedidos', 'costos', 'balance', 'domiciliario'],
     vistaInicial: 'balance'
   },
   cocina: {
@@ -53,14 +53,17 @@ const MUESTRAS_SHEETS = [
 
 const state = {
   inventario: { pollo: 40, cerdo: 35, mixto: 25 },
-  costoProduccionDia: 880000,
   basesDomiciliarios: { Mateo: 50000, Rafael: 50000 },
   jornadaIniciada: false,
   avisoVentaTotalMostrado: false,
   pedidos: [],
+  costos: [],
   secuenciaOrden: 1,
+  secuenciaCosto: 1,
   pedidoEnPantallaId: null,
   ultimoPedidoListoId: null,
+  pedidoSeleccionadoId: null,
+  pedidoPendienteEditarId: null,
   usuarioActivo: null,
   domiciliarioActivo: null,
   subVistaDomiActual: 'reparto',
@@ -134,6 +137,7 @@ function obtenerFechaHoyISO() {
 function establecerFechaHoyPorDefecto() {
   const hoyISO = obtenerFechaHoyISO();
   if (dom.cliFechaPedido) dom.cliFechaPedido.value = hoyISO;
+  if (dom.costFecha && !dom.costFecha.value) dom.costFecha.value = hoyISO;
   if (dom.historyFilterDate && !dom.historyFilterDate.value) {
     dom.historyFilterDate.value = hoyISO;
   }
@@ -152,12 +156,13 @@ function guardarHistorialLocal() {
   try {
     const payload = {
       inventario: state.inventario,
-      costoProduccionDia: state.costoProduccionDia,
       basesDomiciliarios: state.basesDomiciliarios,
       jornadaIniciada: state.jornadaIniciada,
       avisoVentaTotalMostrado: state.avisoVentaTotalMostrado,
       pedidos: state.pedidos,
-      secuenciaOrden: state.secuenciaOrden
+      costos: state.costos,
+      secuenciaOrden: state.secuenciaOrden,
+      secuenciaCosto: state.secuenciaCosto
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
   } catch (err) {
@@ -171,12 +176,13 @@ function cargarHistorialLocal() {
     if (raw) {
       const saved = JSON.parse(raw);
       if (saved.inventario) state.inventario = { ...state.inventario, ...saved.inventario };
-      if (typeof saved.costoProduccionDia === 'number') state.costoProduccionDia = saved.costoProduccionDia;
       if (saved.basesDomiciliarios) state.basesDomiciliarios = { ...state.basesDomiciliarios, ...saved.basesDomiciliarios };
       if (typeof saved.jornadaIniciada === 'boolean') state.jornadaIniciada = saved.jornadaIniciada;
       if (typeof saved.avisoVentaTotalMostrado === 'boolean') state.avisoVentaTotalMostrado = saved.avisoVentaTotalMostrado;
       if (Array.isArray(saved.pedidos)) state.pedidos = saved.pedidos;
+      if (Array.isArray(saved.costos)) state.costos = saved.costos;
       if (typeof saved.secuenciaOrden === 'number') state.secuenciaOrden = saved.secuenciaOrden;
+      if (typeof saved.secuenciaCosto === 'number') state.secuenciaCosto = saved.secuenciaCosto;
     }
     state.vozSeleccionadaURI = localStorage.getItem(VOICE_PREF_KEY) || '';
     const velGuardada = localStorage.getItem(VOICE_SPEED_KEY);
@@ -196,9 +202,25 @@ function obtenerPedidosFiltrados() {
   }
   if (state.filtroHistorialModo === 'fecha') {
     const objetivo = state.filtroHistorialFecha || hoyISO;
-    return state.pedidos.filter((p) => (p.fechaISO || extraerPartesFecha(null).iso) === objetivo);
+    return state.pedidos.filter((p) => (p.fechaISO || hoyISO) === objetivo);
   }
   return state.pedidos.filter((p) => (p.fechaISO || hoyISO) === hoyISO);
+}
+
+function obtenerCostosFiltrados() {
+  const hoyISO = obtenerFechaHoyISO();
+  if (state.filtroHistorialModo === 'todo') {
+    return state.costos;
+  }
+  if (state.filtroHistorialModo === 'fecha') {
+    const objetivo = state.filtroHistorialFecha || hoyISO;
+    return state.costos.filter((c) => (c.fechaISO || hoyISO) === objetivo);
+  }
+  return state.costos.filter((c) => (c.fechaISO || hoyISO) === hoyISO);
+}
+
+function obtenerCostoTotalOperativo(listaCostos = obtenerCostosFiltrados()) {
+  return listaCostos.reduce((acc, c) => acc + nonNegInt(c.valor), 0);
 }
 
 function cacheDomElements() {
@@ -207,25 +229,33 @@ function cacheDomElements() {
     'voiceSelect', 'voiceSpeedSelect', 'ticketPrintArea',
     'roleSelectModal', 'loginForm', 'loginUser', 'loginPass',
     'confirmLogoutRoleModal', 'confirmCurrentRoleLabel',
+    'confirmResetSystemModal',
     'confirmUpdateJornadaModal', 'confirmUpdateJornadaText',
     'cancelOrderModal', 'cancelOrderIdLabel', 'cancelOrderClientLabel', 'cancelOrderReason',
+    'editOrderModal', 'editOrderForm', 'editOrderIdLabel', 'editCliNombre', 'editCliTel',
+    'editCliDir', 'editCantPollo', 'editCantCerdo', 'editCantMixto', 'editValorDomi',
+    'editMedioPago', 'editEstadoCompra', 'editCliObs',
     'soldOutModal', 'soldOutSummary', 'btnSoldOutBanner',
     'confirmDriverModal', 'confirmCurrentDriver', 'confirmReturnQueueModal',
-    'confirmReturnOrderId', 'invModal', 'modalTitle', 'modalSubtitle', 'initPollo', 'initCerdo',
-    'initMixto', 'initCostoProduccion', 'initBaseMateo', 'initBaseRafael', 'pillPollo', 'pillCerdo',
+    'confirmReturnOrderId', 'modalTitle', 'modalSubtitle', 'initPollo', 'initCerdo',
+    'initMixto', 'initBaseMateo', 'initBaseRafael', 'pillPollo', 'pillCerdo',
     'pillMixto', 'stockPollo', 'stockCerdo', 'stockMixto', 'pillEquilibrio', 'iconEquilibrio',
-    'textoEquilibrio', 'btnAdminAjustar', 'mainNav', 'countCola', 'countListos', 'countReparto',
-    'countEntregados', 'kitchenStage', 'formTotalDisplay', 'orderForm', 'btnSubmitOrder',
+    'textoEquilibrio', 'btnAdminAjustar', 'btnAdminReiniciar', 'mainNav',
+    'countCola', 'countListos', 'countReparto', 'countEntregados', 'kitchenStage',
+    'formTotalDisplay', 'orderForm', 'btnSubmitOrder',
     'cliFechaPedido', 'cliNombre', 'cliTel', 'cliDir', 'cantPollo', 'cantCerdo', 'cantMixto',
-    'valorDomicilio', 'cliPago', 'cliEstadoCompra', 'cliObs', 'pedidosQuickCount', 'pedidosQuickList',
+    'valorDomicilio', 'cliPago', 'cliEstadoCompra', 'cliObs',
+    'selectedOrderCard', 'historyFilterMode', 'historyFilterDate', 'sheetsSearchInput', 'sheetsTableBody',
+    'costForm', 'costFecha', 'costCategoria', 'costItem', 'costValor', 'costDescripcion',
+    'costosTotalDisplay', 'costsTableBody',
+    'balScopeSubtitle', 'balVentasPasteles', 'balDetallePasteles',
+    'balCostoProduccion', 'balPuntoEquilibrioInfo', 'balCardUtilidad', 'balUtilidadNeta',
+    'balEstadoUtilidad', 'balTotalGeneral', 'balTotalDomicilios', 'estadoResultadosBody',
+    'balTotalEfectivo', 'balTotalTransferencia', 'balTotalDebe', 'balDriversGrid',
     'driverLogin', 'driverPanel', 'driverNameTitle', 'badgeMateo', 'badgeRafael',
     'tabDomiReparto', 'tabDomiDisponibles', 'countMisRepartos', 'countDisponiblesReparto',
     'driverSubViewReparto', 'driverActiveOrdersList', 'driverSubViewDisponibles',
-    'driverAvailableOrdersList', 'historyFilterMode', 'historyFilterDate', 'sheetsSearchInput',
-    'sheetsTableBody', 'balScopeSubtitle', 'balVentasPasteles', 'balDetallePasteles',
-    'balCostoProduccion', 'balPuntoEquilibrioInfo', 'balCardUtilidad', 'balUtilidadNeta',
-    'balEstadoUtilidad', 'balTotalGeneral', 'balTotalDomicilios', 'estadoResultadosBody',
-    'balTotalEfectivo', 'balTotalTransferencia', 'balTotalDebe', 'balDriversGrid'
+    'driverAvailableOrdersList'
   ];
 
   ids.forEach((id) => {
@@ -538,7 +568,7 @@ function repetirVozActual() {
 }
 
 // =========================================================================
-// IMPRESIÓN DE TICKET DE COMANDA (2 COLUMNAS, SIN NÚMERO DE ORDEN)
+// IMPRESIÓN DE TICKET DE COMANDA Y REPORTE DE CIERRE DE BALANCE
 // =========================================================================
 function prepararEImprimirTicket(pedido) {
   if (!pedido || !dom.ticketPrintArea) return;
@@ -592,8 +622,75 @@ function imprimirTicketPedido(id) {
   prepararEImprimirTicket(pedido);
 }
 
+function cerrarCuadreEImprimirBalance() {
+  const listaActiva = obtenerPedidosFiltrados();
+  const m = calcularMetricasBalance(listaActiva);
+  const fechaTexto = obtenerFechaFormateada(
+    state.filtroHistorialModo === 'fecha' ? state.filtroHistorialFecha : obtenerFechaHoyISO()
+  );
+
+  const filasCuadreHtml = m.cuadresDomi.map((d) => `
+    <div class="balance-print-row">
+      <span><strong>${escapeHtml(d.nombre)}</strong> (Base ${formatMoney(d.baseInicial)} + Efectivo ${formatMoney(d.efectivoCobrado)} | Transf. ${formatMoney(d.transferenciaCobrada)})</span>
+      <span><strong>Entrega Caja: ${formatMoney(d.totalEfectivoEntregar)}</strong></span>
+    </div>
+  `).join('');
+
+  dom.ticketPrintArea.innerHTML = `
+    <div class="balance-print-card">
+      <div style="text-align:center; margin-bottom:12px;">
+        <img src="images/Logocande1.webp" alt="Logo Candelaria" class="ticket-logo" />
+        <div style="font-size:18px; font-weight:900;">CANDELARIA SABOR Y SAZÓN</div>
+        <div style="font-size:12px; font-weight:700;">CIERRE DE CUADRE DE CAJA Y ESTADO DE RESULTADOS • ${escapeHtml(fechaTexto)}</div>
+      </div>
+
+      <div style="font-size:13px; font-weight:900; margin-top:10px; border-bottom:2px solid #000; padding-bottom:4px;">ESTADO DE RESULTADOS</div>
+      <div class="balance-print-row">
+        <span>Ventas (Efectivo / Transferencias Pagadas)</span>
+        <span>${formatMoney(m.ventasCobradasSinDomi)}</span>
+      </div>
+      <div class="balance-print-row">
+        <span>(+) Domicilios (Pagados)</span>
+        <span>+ ${formatMoney(m.domiciliosCobrados)}</span>
+      </div>
+      <div class="balance-print-row">
+        <span>(-) Costos de Producción y Operación</span>
+        <span>- ${formatMoney(m.costoTotal)}</span>
+      </div>
+      <div class="balance-print-row balance-print-row--total">
+        <span>(=) UTILIDAD NETA (EFECTIVO + TRANSFERENCIAS)</span>
+        <span>${m.utilidadNetaCobrada < 0 ? '-' : ''}${formatMoney(Math.abs(m.utilidadNetaCobrada))}</span>
+      </div>
+      <div class="balance-print-row">
+        <span>Pendiente por Cobrar (Debe — ${m.pastelesDebe} pasteles)</span>
+        <span>${formatMoney(m.totalDebe)}</span>
+      </div>
+      <div class="balance-print-row">
+        <span>Utilidad Neta Proyectada (Contando Todo / Inc. Debe)</span>
+        <span><strong>${m.utilidadNetaTotal < 0 ? '-' : ''}${formatMoney(Math.abs(m.utilidadNetaTotal))}</strong></span>
+      </div>
+
+      <div style="font-size:13px; font-weight:900; margin-top:16px; border-bottom:2px solid #000; padding-bottom:4px;">RESUMEN DE RECAUDO</div>
+      <div class="balance-print-row"><span>Ventas en Efectivo (Pagado)</span><span>${formatMoney(m.totalEfectivo)}</span></div>
+      <div class="balance-print-row"><span>Ventas en Transferencia (Pagado)</span><span>${formatMoney(m.totalTransferencia)}</span></div>
+      <div class="balance-print-row"><span>Pendientes por Cobrar (Debe)</span><span>${formatMoney(m.totalDebe)}</span></div>
+
+      <div style="font-size:13px; font-weight:900; margin-top:16px; border-bottom:2px solid #000; padding-bottom:4px;">CUADRE DE CAJA POR DOMICILIARIO</div>
+      ${filasCuadreHtml}
+
+      <div style="margin-top:24px; display:flex; justify-content:space-between; font-size:11px;">
+        <div>___________________________<br/>Firma Administración</div>
+        <div>___________________________<br/>Firma Cuadre Caja</div>
+      </div>
+    </div>
+  `;
+
+  mostrarToast('🖨️ Cuadre de caja cerrado. Generando impresión del balance del día...', 'success');
+  window.print();
+}
+
 // =========================================================================
-// SESIÓN Y CONTROL DE ACCESO POR ROL
+// SESIÓN, CONTROL DE ACCESO POR ROL Y REINICIO DEL SISTEMA
 // =========================================================================
 function iniciarSesionUsuario() {
   const userKey = dom.loginUser.value;
@@ -610,20 +707,19 @@ function iniciarSesionUsuario() {
   setModalVisible('roleSelectModal', false);
   desbloquearAudio();
 
-  if (dom.btnAdminAjustar) {
-    dom.btnAdminAjustar.classList.toggle('hidden', state.usuarioActivo !== 'admin');
-  }
+  const esAdmin = state.usuarioActivo === 'admin';
+  if (dom.btnAdminAjustar) dom.btnAdminAjustar.classList.toggle('hidden', !esAdmin);
+  if (dom.btnAdminReiniciar) dom.btnAdminReiniciar.classList.toggle('hidden', !esAdmin);
 
   document.querySelectorAll('.nav-btn').forEach((btn) => {
     const vistaBtn = btn.getAttribute('data-view');
     btn.classList.toggle('hidden', !configUser.vistasPermitidas.includes(vistaBtn));
   });
 
-  if (state.usuarioActivo === 'admin' && !state.jornadaIniciada) {
-    cambiarVista('balance');
-    dom.modalTitle.textContent = 'Jornada del día';
-    dom.modalSubtitle.textContent = 'Configura el inventario inicial, el costo de producción del día y la base en efectivo de cada domiciliario.';
-    setModalVisible('invModal', true);
+  if (esAdmin && !state.jornadaIniciada) {
+    precargarFormularioJornada();
+    cambiarVista('jornada');
+    mostrarToast('👋 Configura la Jornada del día para iniciar en Alistamiento.', 'info');
   } else {
     cambiarVista(configUser.vistaInicial);
     mostrarToast(`✅ Bienvenido a CentralCandess, ${configUser.nombre}`, 'success');
@@ -651,15 +747,56 @@ function confirmarSalirRol() {
   renderizarDomiciliario();
 }
 
+function solicitarReinicioSistema() {
+  cerrarSidebarMovil();
+  if (state.usuarioActivo !== 'admin') {
+    mostrarToast('🔒 Solo Admin puede reiniciar el sistema.', 'warning');
+    return;
+  }
+  setModalVisible('confirmResetSystemModal', true);
+}
+
+function cerrarModalReinicioSistema() {
+  setModalVisible('confirmResetSystemModal', false);
+}
+
+function confirmarReinicioSistema() {
+  cerrarModalReinicioSistema();
+  localStorage.removeItem(STORAGE_KEY);
+
+  state.inventario = { pollo: 40, cerdo: 35, mixto: 25 };
+  state.basesDomiciliarios = { Mateo: 50000, Rafael: 50000 };
+  state.jornadaIniciada = false;
+  state.avisoVentaTotalMostrado = false;
+  state.pedidos = [];
+  state.costos = [];
+  state.secuenciaOrden = 1;
+  state.secuenciaCosto = 1;
+  state.pedidoEnPantallaId = null;
+  state.ultimoPedidoListoId = null;
+  state.pedidoSeleccionadoId = null;
+  state.domiciliarioActivo = null;
+  state.busquedaHistorial = '';
+  if (dom.sheetsSearchInput) dom.sheetsSearchInput.value = '';
+
+  precargarFormularioJornada();
+  actualizarBarraInventario();
+  actualizarTodasLasVistas();
+  verificarVentaTotal();
+  cambiarVista('jornada');
+  mostrarToast('🔄 Sistema reiniciado por completo. Listo para nueva simulación.', 'success');
+}
+
 // =========================================================================
-// INVENTARIO, COSTOS, BASES, VENTA TOTAL Y PUNTO DE EQUILIBRIO
+// JORNADA DEL DÍA, INVENTARIO, VENTA TOTAL Y PUNTO DE EQUILIBRIO
 // =========================================================================
 function totalPastelesVendidos(lista = state.pedidos) {
   return pedidosValidos(lista).reduce((acc, p) => acc + p.totalPasteles, 0);
 }
 
 function minimoPastelesEquilibrio() {
-  return state.costoProduccionDia > 0 ? Math.ceil(state.costoProduccionDia / PRECIO_PASTEL) : 0;
+  const costoTotal = obtenerCostoTotalOperativo();
+  return costoTotal > 0 ? Math.ceil(costoTotal / PRECIO_PASTEL) : 0;
 }
 
 function inventarioAgotado() {
@@ -678,7 +815,7 @@ function poblarResumenVentaTotal() {
         <span class="text-lg font-black text-[#e5c100]">${vendidos} unidades</span>
       </div>
       <div>
-        <span class="text-xs text-[#b8c4ab] block">Total Ventas</span>
+        <span class="text-xs text-[#b8c4ab] block">Total Facturado</span>
         <span class="text-lg font-black text-[#a7e068]">${formatMoney(recaudado)}</span>
       </div>
     `;
@@ -731,24 +868,26 @@ function reabrirAvisoVentaTotal() {
 function reiniciarNuevaProduccion() {
   setModalVisible('soldOutModal', false);
   if (state.usuarioActivo === 'admin') {
-    abrirAjusteInventario();
+    cambiarVista('jornada');
   } else {
     mostrarToast('🔒 Inicia sesión como Admin para cargar nueva producción.', 'warning');
     confirmarSalirRol();
   }
 }
 
-function cerrarModalJornada() {
-  state.valoresJornadaPendientes = null;
-  setModalVisible('confirmUpdateJornadaModal', false);
-  setModalVisible('invModal', false);
+function precargarFormularioJornada() {
+  if (!dom.initPollo) return;
+  dom.initPollo.value = state.inventario.pollo;
+  dom.initCerdo.value = state.inventario.cerdo;
+  dom.initMixto.value = state.inventario.mixto;
+  dom.initBaseMateo.value = state.basesDomiciliarios.Mateo;
+  dom.initBaseRafael.value = state.basesDomiciliarios.Rafael;
 }
 
 function solicitarConfirmacionJornada() {
   const pollo = nonNegInt(dom.initPollo.value);
   const cerdo = nonNegInt(dom.initCerdo.value);
   const mixto = nonNegInt(dom.initMixto.value);
-  const costoProd = nonNegInt(dom.initCostoProduccion.value);
   const baseMateo = nonNegInt(dom.initBaseMateo.value);
   const baseRafael = nonNegInt(dom.initBaseRafael.value);
 
@@ -757,9 +896,9 @@ function solicitarConfirmacionJornada() {
     return;
   }
 
-  state.valoresJornadaPendientes = { pollo, cerdo, mixto, costoProd, baseMateo, baseRafael };
+  state.valoresJornadaPendientes = { pollo, cerdo, mixto, baseMateo, baseRafael };
   dom.confirmUpdateJornadaText.textContent =
-    `Inventario: ${pollo + cerdo + mixto} pasteles • Costo: ${formatMoney(costoProd)} • Bases: ${formatMoney(baseMateo)} / ${formatMoney(baseRafael)}.`;
+    `Inventario: ${pollo} Pollo, ${cerdo} Cerdo, ${mixto} Mixto (${pollo + cerdo + mixto} total) • Bases: ${formatMoney(baseMateo)} / ${formatMoney(baseRafael)}.`;
   setModalVisible('confirmUpdateJornadaModal', true);
 }
 
@@ -770,11 +909,10 @@ function cancelarConfirmacionJornada() {
 
 function aplicarActualizacionJornada() {
   if (!state.valoresJornadaPendientes) return;
-  const { pollo, cerdo, mixto, costoProd, baseMateo, baseRafael } = state.valoresJornadaPendientes;
+  const { pollo, cerdo, mixto, baseMateo, baseRafael } = state.valoresJornadaPendientes;
   const fuePrimeraApertura = !state.jornadaIniciada;
 
   state.inventario = { pollo, cerdo, mixto };
-  state.costoProduccionDia = costoProd;
   state.basesDomiciliarios = { Mateo: baseMateo, Rafael: baseRafael };
   state.jornadaIniciada = true;
   state.avisoVentaTotalMostrado = false;
@@ -783,32 +921,15 @@ function aplicarActualizacionJornada() {
   guardarHistorialLocal();
 
   setModalVisible('confirmUpdateJornadaModal', false);
-  setModalVisible('invModal', false);
   setModalVisible('soldOutModal', false);
   actualizarBarraInventario();
-  actualizarTodasLasVistas();
+  verificarVentaTotal();
+  cambiarVista('cocina');
 
   if (fuePrimeraApertura) {
     reproducirAperturaJornada();
   }
-  mostrarToast('✅ Jornada actualizada correctamente.', 'success');
-}
-
-function abrirAjusteInventario() {
-  cerrarSidebarMovil();
-  if (state.usuarioActivo !== 'admin') {
-    mostrarToast('🔒 Solo el usuario Admin puede modificar inventario, costos y bases.', 'warning');
-    return;
-  }
-  dom.modalTitle.textContent = 'Jornada del día';
-  dom.modalSubtitle.textContent = 'Actualiza el inventario disponible, costos de producción o base de domiciliarios.';
-  dom.initPollo.value = state.inventario.pollo;
-  dom.initCerdo.value = state.inventario.cerdo;
-  dom.initMixto.value = state.inventario.mixto;
-  dom.initCostoProduccion.value = state.costoProduccionDia;
-  dom.initBaseMateo.value = state.basesDomiciliarios.Mateo;
-  dom.initBaseRafael.value = state.basesDomiciliarios.Rafael;
-  setModalVisible('invModal', true);
+  mostrarToast('✅ Jornada actualizada. Inventario cargado y listo en Alistamiento.', 'success');
 }
 
 function actualizarBarraInventario() {
@@ -846,7 +967,7 @@ function estilizarBotonNav(btn, vistaActiva) {
 
   if (esActiva) {
     btn.className = `${base} candelaria-btn-primary font-extrabold`;
-  } else if (vistaBtn === 'sheets') {
+  } else if (vistaBtn === 'costos') {
     btn.className = `${base} candelaria-btn-secondary text-[#a7e068] border-[#6f9b32]/40 font-bold`;
   } else if (vistaBtn === 'balance') {
     btn.className = `${base} candelaria-btn-secondary text-[#e5c100] border-[#e5c100]/35 font-bold`;
@@ -862,11 +983,15 @@ function cambiarVista(vista) {
     return;
   }
 
+  if (vista === 'jornada') {
+    precargarFormularioJornada();
+  }
+
   document.querySelectorAll('.app-view').forEach((el) => el.classList.add('hidden'));
   const target = document.getElementById(`view-${vista}`);
   if (target) target.classList.remove('hidden');
 
-  document.querySelectorAll('.nav-btn').forEach((btn) => {
+  document.querySelectorAll('#mainNav .nav-btn, #btnAdminAjustar').forEach((btn) => {
     const vistaBtn = btn.getAttribute('data-view');
     if (configUser && !configUser.vistasPermitidas.includes(vistaBtn)) {
       btn.classList.add('hidden');
@@ -880,7 +1005,7 @@ function cambiarVista(vista) {
 }
 
 // =========================================================================
-// REGISTRO DE PEDIDOS, LISTA RÁPIDA Y SIMULACIÓN DESDE SHEETS
+// REGISTRO DE PEDIDOS, SELECCIÓN EN TABLA, EDICIÓN Y CANCELACIÓN
 // =========================================================================
 function leerCantidadesFormulario() {
   return {
@@ -1027,57 +1152,163 @@ function simularRegistroDesdeSheets() {
 
   const creado = validarYCrearPedido({ ...base, pollo, cerdo, mixto });
   if (creado) {
-    mostrarToast(`📊 Nuevo registro detectado en Sheets: ${creado.id} (${creado.cliente})`, 'info');
+    mostrarToast(`📊 Pedido simulado: ${creado.id} (${creado.cliente})`, 'info');
   }
 }
 
-function obtenerClaseEstadoPedido(estado) {
-  if (estado === 'Entregado') return 'status-badge--entregado';
-  if (estado === 'En reparto') return 'status-badge--reparto';
-  if (estado === 'Cancelado') return 'status-badge--cancelado';
-  return 'status-badge--pendiente';
+function seleccionarPedidoEnTabla(id) {
+  state.pedidoSeleccionadoId = state.pedidoSeleccionadoId === id ? null : id;
+  renderizarDetallePedidoSeleccionado();
+  renderizarTablaSheets();
 }
 
-function renderizarListaRapidaPedidos() {
-  if (!dom.pedidosQuickList || !dom.pedidosQuickCount) return;
+function renderizarDetallePedidoSeleccionado() {
+  if (!dom.selectedOrderCard) return;
 
-  const filtrados = obtenerPedidosFiltrados();
-  dom.pedidosQuickCount.textContent = `${filtrados.length} ${filtrados.length === 1 ? 'pedido' : 'pedidos'}`;
+  const pedido = state.pedidoSeleccionadoId
+    ? state.pedidos.find((p) => p.id === state.pedidoSeleccionadoId)
+    : null;
 
-  if (filtrados.length === 0) {
-    dom.pedidosQuickList.innerHTML = `
-      <div class="candelaria-surface rounded-2xl p-5 text-center text-xs sm:text-sm text-[#b8c4ab]">
-        No hay pedidos registrados para el filtro actual.
-      </div>
-    `;
+  if (!pedido) {
+    dom.selectedOrderCard.classList.add('hidden');
+    dom.selectedOrderCard.innerHTML = '';
     return;
   }
 
-  const recientes = [...filtrados].reverse().slice(0, 12);
-  dom.pedidosQuickList.innerHTML = recientes.map((p) => {
-    const detalleSabores = [
-      p.pollo > 0 ? `${p.pollo} Pollo` : '',
-      p.cerdo > 0 ? `${p.cerdo} Cerdo` : '',
-      p.mixto > 0 ? `${p.mixto} Mixto` : ''
-    ].filter(Boolean).join(' • ');
+  const puedeEditarOCancelar = pedido.estado !== 'Cancelado';
+  const saboresTexto = [
+    pedido.pollo > 0 ? `${pedido.pollo} Pollo` : '',
+    pedido.cerdo > 0 ? `${pedido.cerdo} Cerdo` : '',
+    pedido.mixto > 0 ? `${pedido.mixto} Mixto` : ''
+  ].filter(Boolean).join(' • ');
 
-    return `
-      <div class="candelaria-surface rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
-        <div class="space-y-0.5">
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="font-black text-[#e5c100]">#${escapeHtml(p.id)}</span>
-            <span class="font-extrabold text-white">${escapeHtml(p.cliente)}</span>
-            <span class="status-badge ${obtenerClaseEstadoPedido(p.estado)}">${escapeHtml(p.estado)}</span>
-            <span class="status-badge ${p.estadoCompra === 'Pagado' ? 'buy-badge--pagado' : 'buy-badge--debe'}">${escapeHtml(p.estadoCompra)}</span>
-          </div>
-          <p class="text-xs text-[#b8c4ab]">
-            ${escapeHtml(detalleSabores)} • 📍 ${escapeHtml(p.direccion)}${p.domi ? ` • 🛵 ${escapeHtml(p.domi)}` : ''}
-          </p>
+  dom.selectedOrderCard.classList.remove('hidden');
+  dom.selectedOrderCard.innerHTML = `
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div class="space-y-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="candelaria-btn-primary text-xs font-black px-2.5 py-0.5 rounded-md">SELECCIONADO #${escapeHtml(pedido.id)}</span>
+          <span class="status-badge ${obtenerClaseEstadoPedido(pedido.estado)}">${escapeHtml(pedido.estado)}</span>
+          <span class="status-badge ${pedido.estadoCompra === 'Pagado' ? 'buy-badge--pagado' : 'buy-badge--debe'}">${escapeHtml(pedido.estadoCompra)} (${escapeHtml(pedido.medioPago)})</span>
         </div>
-        <div class="font-black text-[#a7e068] text-sm sm:text-base">${formatMoney(p.valor)}</div>
+        <h4 class="text-lg sm:text-xl font-black text-white">${escapeHtml(pedido.cliente)} <span class="text-sm font-semibold text-[#c4d0b8]">• 📞 ${escapeHtml(pedido.telefono)}</span></h4>
+        <p class="text-xs sm:text-sm text-[#d7decb]">📍 ${escapeHtml(pedido.direccion)} • 🍽️ ${escapeHtml(saboresTexto)} • 💰 Total: <strong class="text-[#a7e068]">${formatMoney(pedido.valor)}</strong></p>
+        ${pedido.obs ? `<p class="text-xs text-[#fef08a]">📌 Obs: ${escapeHtml(pedido.obs)}</p>` : ''}
+        ${pedido.motivoCancelacion ? `<p class="text-xs text-red-300 font-bold">🚫 Motivo cancelación: ${escapeHtml(pedido.motivoCancelacion)}</p>` : ''}
       </div>
-    `;
-  }).join('');
+
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <button type="button" data-action="print-ticket" data-order-id="${pedido.id}" class="candelaria-btn-secondary hover:border-[#e5c100] font-extrabold px-3.5 py-2.5 rounded-xl text-xs transition cursor-pointer flex items-center gap-1.5">
+          <i class="bi bi-printer-fill text-[#e5c100]"></i>
+          <span>Imprimir Ticket</span>
+        </button>
+
+        ${puedeEditarOCancelar ? `
+          <button type="button" data-action="open-edit-order" data-order-id="${pedido.id}" class="candelaria-btn-primary font-extrabold px-3.5 py-2.5 rounded-xl text-xs transition cursor-pointer flex items-center gap-1.5">
+            <i class="bi bi-pencil-square"></i>
+            <span>Editar Pedido</span>
+          </button>
+
+          <button type="button" data-action="open-cancel-order" data-order-id="${pedido.id}" class="bg-red-600 hover:bg-red-500 text-white font-extrabold px-3.5 py-2.5 rounded-xl text-xs transition cursor-pointer flex items-center gap-1.5">
+            <i class="bi bi-x-circle-fill"></i>
+            <span>Cancelar Pedido</span>
+          </button>
+        ` : ''}
+
+        <button type="button" data-action="deselect-order" class="candelaria-btn-secondary px-3 py-2.5 rounded-xl text-xs font-bold cursor-pointer" title="Cerrar detalle">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+// =========================================================================
+// EDICIÓN DE PEDIDOS (AJUSTANDO INVENTARIO Y TOTALES)
+// =========================================================================
+function abrirModalEditarPedido(id) {
+  const pedido = state.pedidos.find((p) => p.id === id);
+  if (!pedido || pedido.estado === 'Cancelado') return;
+
+  state.pedidoPendienteEditarId = pedido.id;
+  dom.editOrderIdLabel.textContent = `#${pedido.id}`;
+  dom.editCliNombre.value = pedido.cliente;
+  dom.editCliTel.value = pedido.telefono;
+  dom.editCliDir.value = pedido.direccion;
+  dom.editCantPollo.value = pedido.pollo;
+  dom.editCantCerdo.value = pedido.cerdo;
+  dom.editCantMixto.value = pedido.mixto;
+  dom.editValorDomi.value = pedido.domicilioValor || 0;
+  dom.editMedioPago.value = pedido.medioPago || 'Efectivo';
+  dom.editEstadoCompra.value = pedido.estadoCompra || 'Debe';
+  dom.editCliObs.value = pedido.obs || '';
+  setModalVisible('editOrderModal', true);
+}
+
+function cerrarModalEditarPedido() {
+  state.pedidoPendienteEditarId = null;
+  setModalVisible('editOrderModal', false);
+}
+
+function guardarEdicionPedido() {
+  if (!state.pedidoPendienteEditarId) return;
+  const pedido = state.pedidos.find((p) => p.id === state.pedidoPendienteEditarId);
+  if (!pedido || pedido.estado === 'Cancelado') return;
+
+  const cliente = dom.editCliNombre.value.trim();
+  const telefono = dom.editCliTel.value.trim();
+  const direccion = dom.editCliDir.value.trim();
+  const nuevoPollo = nonNegInt(dom.editCantPollo.value);
+  const nuevoCerdo = nonNegInt(dom.editCantCerdo.value);
+  const nuevoMixto = nonNegInt(dom.editCantMixto.value);
+  const nuevoDomi = nonNegInt(dom.editValorDomi.value);
+  const nuevoMedioPago = dom.editMedioPago.value;
+  const nuevoEstadoCompra = dom.editEstadoCompra.value;
+  const nuevaObs = dom.editCliObs.value.trim();
+
+  if (!cliente || !telefono || !direccion) {
+    mostrarToast('⚠️ Completa nombre, teléfono y dirección.', 'warning');
+    return;
+  }
+  if (nuevoPollo + nuevoCerdo + nuevoMixto <= 0) {
+    mostrarToast('⚠️ El pedido debe tener al menos 1 pastel.', 'warning');
+    return;
+  }
+
+  // Verificar disponibilidad de inventario considerando devolución de cantidades anteriores
+  const nuevasCant = { pollo: nuevoPollo, cerdo: nuevoCerdo, mixto: nuevoMixto };
+  for (const sabor of SABORES) {
+    const disponibleReal = state.inventario[sabor] + nonNegInt(pedido[sabor]);
+    if (nuevasCant[sabor] > disponibleReal) {
+      mostrarToast(`❌ Stock insuficiente de ${sabor.toUpperCase()} (máximo ${disponibleReal}).`, 'error');
+      return;
+    }
+  }
+
+  // Reajustar inventario
+  SABORES.forEach((sabor) => {
+    state.inventario[sabor] = state.inventario[sabor] + nonNegInt(pedido[sabor]) - nuevasCant[sabor];
+  });
+
+  pedido.cliente = cliente;
+  pedido.telefono = telefono;
+  pedido.direccion = direccion;
+  pedido.pollo = nuevoPollo;
+  pedido.cerdo = nuevoCerdo;
+  pedido.mixto = nuevoMixto;
+  pedido.totalPasteles = nuevoPollo + nuevoCerdo + nuevoMixto;
+  pedido.domicilioValor = nuevoDomi;
+  pedido.valor = (pedido.totalPasteles * PRECIO_PASTEL) + nuevoDomi;
+  pedido.medioPago = nuevoMedioPago;
+  pedido.estadoCompra = nuevoEstadoCompra;
+  pedido.obs = nuevaObs;
+
+  guardarHistorialLocal();
+  actualizarBarraInventario();
+  actualizarTodasLasVistas();
+  verificarVentaTotal();
+  cerrarModalEditarPedido();
+  mostrarToast(`✅ Pedido ${pedido.id} actualizado correctamente.`, 'success');
 }
 
 // =========================================================================
@@ -1085,11 +1316,7 @@ function renderizarListaRapidaPedidos() {
 // =========================================================================
 function abrirModalCancelarPedido(id) {
   const pedido = state.pedidos.find((p) => p.id === id);
-  if (!pedido) return;
-  if (pedido.estado === 'Entregado' || pedido.estado === 'Cancelado') {
-    mostrarToast('⚠️ Solo puedes cancelar pedidos pendientes o en reparto.', 'warning');
-    return;
-  }
+  if (!pedido || pedido.estado === 'Cancelado') return;
 
   state.pedidoPendienteCancelarId = pedido.id;
   dom.cancelOrderIdLabel.textContent = `#${pedido.id}`;
@@ -1115,7 +1342,7 @@ function confirmarCancelacionPedido() {
   }
 
   const pedido = state.pedidos.find((p) => p.id === state.pedidoPendienteCancelarId);
-  if (pedido && pedido.estado !== 'Entregado' && pedido.estado !== 'Cancelado') {
+  if (pedido && pedido.estado !== 'Cancelado') {
     pedido.estado = 'Cancelado';
     pedido.listoEnCocina = false;
     pedido.domi = '';
@@ -1137,6 +1364,13 @@ function confirmarCancelacionPedido() {
   }
 
   cerrarModalCancelarPedido();
+}
+
+function obtenerClaseEstadoPedido(estado) {
+  if (estado === 'Entregado') return 'status-badge--entregado';
+  if (estado === 'En reparto') return 'status-badge--reparto';
+  if (estado === 'Cancelado') return 'status-badge--cancelado';
+  return 'status-badge--pendiente';
 }
 
 // =========================================================================
@@ -1179,7 +1413,7 @@ function renderizarCocina() {
       <span class="text-5xl mb-3">✅</span>
       <h2 class="text-2xl sm:text-3xl font-black text-[#f4f4e6]">Sin pedidos pendientes por alistar</h2>
       <p class="text-[#c4d0b8] mt-2 max-w-md text-sm sm:text-base">
-        Cuando ingrese un nuevo registro en la tabla de Sheets o en Nuevo Pedido, sonará el timbre y se dictará en voz alta automáticamente.
+        Cuando ingrese un nuevo registro en Pedidos, sonará el timbre y se dictará en voz alta automáticamente.
       </p>
       ${botonImprimirUltimo}
     `;
@@ -1245,7 +1479,332 @@ function marcarPedidoListo(id) {
 }
 
 // =========================================================================
-// VISTA 3: DOMICILIARIO (CON SELECTOR PAGADO / DEBE AL ENTREGAR)
+// TABLA UNIFICADA DE PEDIDOS (SELECCIÓN POR FILA + BUSCADOR EN TIEMPO REAL)
+// =========================================================================
+function renderizarTablaSheets() {
+  if (!dom.sheetsTableBody) return;
+
+  dom.historyFilterDate.classList.toggle('hidden', state.filtroHistorialModo !== 'fecha');
+  const termino = (state.busquedaHistorial || '').trim().toLowerCase();
+
+  const pedidosVisibles = obtenerPedidosFiltrados().filter((p) => {
+    if (!termino) return true;
+    const textoBuscable = [
+      p.id, p.fecha, p.cliente, p.domi, p.direccion, p.telefono,
+      p.estado, p.medioPago, p.estadoCompra, p.obs, p.motivoCancelacion
+    ].join(' ').toLowerCase();
+    return textoBuscable.includes(termino);
+  });
+
+  renderizarDetallePedidoSeleccionado();
+
+  if (pedidosVisibles.length === 0) {
+    dom.sheetsTableBody.innerHTML = `
+      <tr>
+        <td colspan="15" class="py-8 text-center text-[#b8c4ab] font-semibold">
+          No hay registros que coincidan con el filtro o la búsqueda.
+        </td>
+      </tr>
+    `;
+    return;
+  }
+
+  dom.sheetsTableBody.innerHTML = pedidosVisibles.map((p) => {
+    const estadoClase = obtenerClaseEstadoPedido(p.estado);
+    const compraClase = p.estadoCompra === 'Pagado' ? 'buy-badge--pagado' : 'buy-badge--debe';
+    const esSeleccionado = state.pedidoSeleccionadoId === p.id;
+
+    const textoObs = p.estado === 'Cancelado'
+      ? `Cancelado: ${p.motivoCancelacion || '-'}`
+      : (p.obs || '-');
+
+    return `
+      <tr data-select-order-id="${p.id}" class="cursor-pointer hover:bg-[#1c3b13]/65 transition ${esSeleccionado ? 'order-row--selected' : ''} ${p.estado === 'Cancelado' ? 'opacity-70' : ''}">
+        <td class="py-2.5 px-3 font-black text-[#e5c100]">${escapeHtml(p.id)}</td>
+        <td class="py-2.5 px-3 text-[#d7decb]">${escapeHtml(p.fecha)}</td>
+        <td class="py-2.5 px-3 font-bold text-white">${escapeHtml(p.cliente)}</td>
+        <td class="py-2.5 px-3 font-bold text-[#fde047]">${escapeHtml(p.domi || '-')}</td>
+        <td class="py-2.5 px-3 text-center font-bold">${p.cerdo}</td>
+        <td class="py-2.5 px-3 text-center font-bold">${p.pollo}</td>
+        <td class="py-2.5 px-3 text-center font-bold">${p.mixto}</td>
+        <td class="py-2.5 px-3 text-center font-black text-[#e5c100]">${p.totalPasteles}</td>
+        <td class="py-2.5 px-3 text-[#d7decb]">${escapeHtml(p.direccion)}</td>
+        <td class="py-2.5 px-3 text-[#d7decb]">${escapeHtml(p.telefono)}</td>
+        <td class="py-2.5 px-3"><span class="status-badge ${estadoClase}">${escapeHtml(p.estado)}</span></td>
+        <td class="py-2.5 px-3 font-black text-[#a7e068]">${formatMoney(p.valor)}</td>
+        <td class="py-2.5 px-3 font-semibold text-[#f4f4e6]">${escapeHtml(p.medioPago)}</td>
+        <td class="py-2.5 px-3"><span class="status-badge ${compraClase}">${escapeHtml(p.estadoCompra)}</span></td>
+        <td class="py-2.5 px-3 ${p.estado === 'Cancelado' ? 'text-red-300 font-semibold' : 'text-[#b8c4ab]'}">${escapeHtml(textoObs)}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+// =========================================================================
+// VISTA 3: COSTOS OPERATIVOS Y GASTOS OPERACIONALES
+// =========================================================================
+function registrarCostoOperativo() {
+  const fechaISO = dom.costFecha.value || obtenerFechaHoyISO();
+  const categoria = dom.costCategoria.value;
+  const item = dom.costItem.value.trim();
+  const valor = nonNegInt(dom.costValor.value);
+  const descripcion = dom.costDescripcion.value.trim();
+
+  if (!item || valor <= 0) {
+    mostrarToast('⚠️ Ingresa el ítem y un valor mayor a $0.', 'warning');
+    return;
+  }
+
+  state.costos.push({
+    id: `CST-${String(state.secuenciaCosto++).padStart(3, '0')}`,
+    fechaISO,
+    fecha: obtenerFechaFormateada(fechaISO),
+    categoria,
+    item,
+    valor,
+    descripcion
+  });
+
+  guardarHistorialLocal();
+  dom.costItem.value = '';
+  dom.costValor.value = '';
+  dom.costDescripcion.value = '';
+  actualizarBarraInventario();
+  actualizarTodasLasVistas();
+  mostrarToast(`✅ Costo registrado: ${item} (${formatMoney(valor)}).`, 'success');
+}
+
+function eliminarCostoOperativo(costId) {
+  state.costos = state.costos.filter((c) => c.id !== costId);
+  guardarHistorialLocal();
+  actualizarBarraInventario();
+  actualizarTodasLasVistas();
+  mostrarToast('🗑️ Registro de costo eliminado.', 'info');
+}
+
+function renderizarCostos() {
+  if (!dom.costsTableBody) return;
+  const lista = obtenerCostosFiltrados();
+  const total = obtenerCostoTotalOperativo(lista);
+
+  if (dom.costosTotalDisplay) {
+    dom.costosTotalDisplay.textContent = formatMoney(total);
+  }
+
+  if (lista.length === 0) {
+    dom.costsTableBody.innerHTML = `
+      <tr>
+        <td colspan="6" class="py-8 text-center text-[#b8c4ab] font-semibold">
+          No hay costos ni gastos registrados en el período seleccionado.
+        </td>
+      </tr>
+    `;
+    return;
+  }
+
+  dom.costsTableBody.innerHTML = lista.map((c) => `
+    <tr class="hover:bg-[#1c3b13]/55 transition">
+      <td class="py-2.5 px-3 text-[#d7decb] font-semibold">${escapeHtml(c.fecha)}</td>
+      <td class="py-2.5 px-3 font-bold text-[#e5c100]">${escapeHtml(c.categoria)}</td>
+      <td class="py-2.5 px-3 font-bold text-white">${escapeHtml(c.item)}</td>
+      <td class="py-2.5 px-3 font-black text-red-300">${formatMoney(c.valor)}</td>
+      <td class="py-2.5 px-3 text-[#b8c4ab]">${escapeHtml(c.descripcion || '-')}</td>
+      <td class="py-2.5 px-3 text-center">
+        <button type="button" data-action="delete-cost" data-cost-id="${c.id}" class="bg-red-950/80 hover:bg-red-800 text-red-200 border border-red-500/40 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer">
+          Eliminar
+        </button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+// =========================================================================
+// VISTA 4: BALANCE FINANCIERO, ESTADO DE RESULTADOS Y CUADRE DE CAJA
+// =========================================================================
+function sumarRecaudo(listaPedidos, medioPago, estadoCompra) {
+  return pedidosValidos(listaPedidos)
+    .filter((p) => p.medioPago === medioPago && p.estadoCompra === estadoCompra)
+    .reduce((acc, p) => acc + p.valor, 0);
+}
+
+function calcularMetricasBalance(listaPedidos) {
+  const validos = pedidosValidos(listaPedidos);
+  const costoTotal = obtenerCostoTotalOperativo(obtenerCostosFiltrados());
+  const vendidos = totalPastelesVendidos(validos);
+  const ventasPasteles = vendidos * PRECIO_PASTEL;
+  const totalDomicilios = validos.reduce((acc, p) => acc + (p.domicilioValor || 0), 0);
+  const totalGeneral = ventasPasteles + totalDomicilios;
+
+  const totalEfectivo = sumarRecaudo(validos, 'Efectivo', 'Pagado');
+  const totalTransferencia = sumarRecaudo(validos, 'Transferencia', 'Pagado');
+  const totalDebe = validos
+    .filter((p) => p.estadoCompra === 'Debe')
+    .reduce((acc, p) => acc + p.valor, 0);
+
+  const pagados = validos.filter((p) => p.estadoCompra === 'Pagado');
+  const domiciliosCobrados = pagados.reduce((acc, p) => acc + (p.domicilioValor || 0), 0);
+  const ventasCobradasSinDomi = pagados.reduce((acc, p) => acc + (p.totalPasteles * PRECIO_PASTEL), 0);
+  const pastelesDebe = validos
+    .filter((p) => p.estadoCompra === 'Debe')
+    .reduce((acc, p) => acc + p.totalPasteles, 0);
+
+  const utilidadNetaCobrada = (ventasCobradasSinDomi + domiciliosCobrados) - costoTotal;
+  const utilidadNetaTotal = totalGeneral - costoTotal;
+  const minimo = minimoPastelesEquilibrio();
+
+  const cuadresDomi = REPARTIDORES.map((nombre) => {
+    const baseInicial = state.basesDomiciliarios[nombre] || 0;
+    const pedidosDomi = validos.filter((p) => p.domi === nombre);
+    const entregadosDomi = pedidosDomi.filter((p) => p.estado === 'Entregado');
+    const enRutaDomi = pedidosDomi.filter((p) => p.estado === 'En reparto');
+    const efectivoCobrado = sumarRecaudo(entregadosDomi, 'Efectivo', 'Pagado');
+    const transferenciaCobrada = sumarRecaudo(entregadosDomi, 'Transferencia', 'Pagado');
+    return {
+      nombre,
+      baseInicial,
+      entregadosCount: entregadosDomi.length,
+      enRutaCount: enRutaDomi.length,
+      efectivoCobrado,
+      transferenciaCobrada,
+      totalEfectivoEntregar: baseInicial + efectivoCobrado
+    };
+  });
+
+  return {
+    vendidos,
+    ventasPasteles,
+    totalDomicilios,
+    totalGeneral,
+    costoTotal,
+    ventasCobradasSinDomi,
+    domiciliosCobrados,
+    pastelesDebe,
+    utilidadNetaCobrada,
+    utilidadNetaTotal,
+    minimo,
+    totalEfectivo,
+    totalTransferencia,
+    totalDebe,
+    cuadresDomi
+  };
+}
+
+function renderizarEstadoResultados(m) {
+  if (!dom.estadoResultadosBody) return;
+
+  const formatoConSigno = (monto) => {
+    const absFmt = formatMoney(Math.abs(monto));
+    return monto < 0 ? `- ${absFmt}` : absFmt;
+  };
+
+  dom.estadoResultadosBody.innerHTML = `
+    <div class="flex justify-between items-center py-1 text-[#f4f4e6]">
+      <span>Ventas (Efectivo / Transferencias Pagadas)</span>
+      <span class="font-extrabold">${formatMoney(m.ventasCobradasSinDomi)}</span>
+    </div>
+
+    <div class="flex justify-between items-center py-1 text-[#c4d0b8]">
+      <span>(+) Domicilios (Pagados)</span>
+      <span class="font-extrabold text-[#f4f4e6]">+ ${formatMoney(m.domiciliosCobrados)}</span>
+    </div>
+
+    <div class="flex justify-between items-center py-1 text-red-300">
+      <span>(-) Costos de Producción y Operación</span>
+      <span class="font-extrabold">- ${formatMoney(m.costoTotal)}</span>
+    </div>
+
+    <div class="flex justify-between items-center py-2.5 px-3.5 rounded-xl bg-[#12260d] border border-[#284715]">
+      <span class="text-base font-black text-white">(=) Utilidad Neta (Sin contar Debe)</span>
+      <span class="text-lg font-black ${m.utilidadNetaCobrada >= 0 ? 'text-[#a7e068]' : 'text-red-300'}">${formatoConSigno(m.utilidadNetaCobrada)}</span>
+    </div>
+
+    <div class="flex justify-between items-center pt-2 text-xs sm:text-sm text-[#e5c100]">
+      <span>(=) Utilidad Neta Proyectada (Contando Todo / Inc. ${formatMoney(m.totalDebe)} en Debe)</span>
+      <span class="font-black">${formatoConSigno(m.utilidadNetaTotal)}</span>
+    </div>
+  `;
+}
+
+function renderizarBalance() {
+  if (!dom.balVentasPasteles) return;
+
+  const listaActiva = obtenerPedidosFiltrados();
+  const m = calcularMetricasBalance(listaActiva);
+
+  const etiquetaScope =
+    state.filtroHistorialModo === 'todo' ? 'Todo el historial acumulado' :
+    state.filtroHistorialModo === 'fecha' ? `Fecha filtrada: ${obtenerFechaFormateada(state.filtroHistorialFecha)}` :
+    `Jornada de hoy (${obtenerFechaFormateada(obtenerFechaHoyISO())})`;
+
+  dom.balScopeSubtitle.textContent = `${etiquetaScope} • Cruce en tiempo real de ventas, costos operativos, efectivo y transferencias.`;
+
+  dom.balVentasPasteles.textContent = formatMoney(m.ventasPasteles);
+  dom.balDetallePasteles.textContent = `${m.vendidos} pasteles × ${formatMoney(PRECIO_PASTEL)}`;
+
+  dom.balCostoProduccion.textContent = formatMoney(m.costoTotal);
+  dom.balPuntoEquilibrioInfo.textContent = `Meta equilibrio: ${m.minimo} pasteles`;
+
+  dom.balUtilidadNeta.textContent = `${m.utilidadNetaCobrada < 0 ? '-' : ''}${formatMoney(Math.abs(m.utilidadNetaCobrada))}`;
+  if (m.utilidadNetaCobrada >= 0) {
+    dom.balUtilidadNeta.className = 'text-2xl font-black text-[#a7e068] mt-1 block';
+    dom.balCardUtilidad.className = 'candelaria-surface border-2 border-[#a7e068]/70 rounded-2xl p-4';
+    dom.balEstadoUtilidad.className = 'text-xs font-bold text-[#c7f08c] mt-1 block';
+    dom.balEstadoUtilidad.textContent = '✅ Costos cubiertos con recaudo';
+  } else {
+    dom.balUtilidadNeta.className = 'text-2xl font-black text-[#e5c100] mt-1 block';
+    dom.balCardUtilidad.className = 'candelaria-surface border-2 rounded-2xl p-4';
+    dom.balEstadoUtilidad.className = 'text-xs font-bold text-[#e5c100] mt-1 block';
+    dom.balEstadoUtilidad.textContent = `Faltan ${Math.max(0, m.minimo - m.vendidos)} pasteles para cubrir costos`;
+  }
+
+  dom.balTotalGeneral.textContent = formatMoney(m.totalGeneral);
+  dom.balTotalDomicilios.textContent = `Domicilios: ${formatMoney(m.totalDomicilios)} | Debe: ${formatMoney(m.totalDebe)}`;
+
+  renderizarEstadoResultados(m);
+
+  dom.balTotalEfectivo.textContent = formatMoney(m.totalEfectivo);
+  dom.balTotalTransferencia.textContent = formatMoney(m.totalTransferencia);
+  dom.balTotalDebe.textContent = formatMoney(m.totalDebe);
+
+  dom.balDriversGrid.innerHTML = m.cuadresDomi.map((d) => `
+    <div class="candelaria-surface rounded-2xl p-5 space-y-3">
+      <div class="flex items-center justify-between border-b border-[#2b4d16]/80 pb-3">
+        <div class="flex items-center gap-2.5">
+          <span class="text-2xl">${d.nombre === 'Mateo' ? '🧢' : '🪖'}</span>
+          <div>
+            <h4 class="text-lg font-black text-white">${d.nombre}</h4>
+            <span class="text-xs text-[#b8c4ab]">${d.entregadosCount} entregados • ${d.enRutaCount} en ruta</span>
+          </div>
+        </div>
+        <span class="candelaria-btn-secondary text-[#e5c100] text-xs font-bold px-3 py-1 rounded-full">
+          Base: ${formatMoney(d.baseInicial)}
+        </span>
+      </div>
+
+      <div class="space-y-2 text-sm">
+        <div class="flex justify-between text-[#d7decb]">
+          <span>Base inicial entregada:</span>
+          <span class="font-bold">${formatMoney(d.baseInicial)}</span>
+        </div>
+        <div class="flex justify-between text-[#c7f08c]">
+          <span>+ Cobrado en Efectivo:</span>
+          <span class="font-bold">${formatMoney(d.efectivoCobrado)}</span>
+        </div>
+        <div class="flex justify-between text-sky-300">
+          <span>Cobrado por Transferencia:</span>
+          <span class="font-bold">${formatMoney(d.transferenciaCobrada)}</span>
+        </div>
+        <div class="pt-2 border-t border-[#2b4d16]/80 flex justify-between items-center">
+          <span class="font-extrabold text-[#f4f4e6]">💵 Total Efectivo a Entregar en Caja:</span>
+          <span class="text-lg font-black text-[#a7e068]">${formatMoney(d.totalEfectivoEntregar)}</span>
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
+// =========================================================================
+// VISTA 5: DOMICILIARIO (CON SELECTOR PAGADO / DEBE AL ENTREGAR)
 // =========================================================================
 function seleccionarDomiciliario(nombre) {
   state.domiciliarioActivo = nombre;
@@ -1472,246 +2031,7 @@ function renderizarDomiciliario() {
 }
 
 // =========================================================================
-// VISTA 4: HISTORIAL Y TABLA GOOGLE SHEETS (BUSCADOR + CANCELACIÓN)
-// =========================================================================
-function renderizarTablaSheets() {
-  if (!dom.sheetsTableBody) return;
-
-  dom.historyFilterDate.classList.toggle('hidden', state.filtroHistorialModo !== 'fecha');
-  const termino = (state.busquedaHistorial || '').trim().toLowerCase();
-
-  const pedidosVisibles = obtenerPedidosFiltrados().filter((p) => {
-    if (!termino) return true;
-    const textoBuscable = [
-      p.id, p.fecha, p.cliente, p.domi, p.direccion, p.telefono,
-      p.estado, p.medioPago, p.estadoCompra, p.obs, p.motivoCancelacion
-    ].join(' ').toLowerCase();
-    return textoBuscable.includes(termino);
-  });
-
-  if (pedidosVisibles.length === 0) {
-    dom.sheetsTableBody.innerHTML = `
-      <tr>
-        <td colspan="16" class="py-8 text-center text-[#b8c4ab] font-semibold">
-          No hay registros que coincidan con el filtro o la búsqueda.
-        </td>
-      </tr>
-    `;
-    return;
-  }
-
-  dom.sheetsTableBody.innerHTML = pedidosVisibles.map((p) => {
-    const estadoClase = obtenerClaseEstadoPedido(p.estado);
-    const compraClase = p.estadoCompra === 'Pagado' ? 'buy-badge--pagado' : 'buy-badge--debe';
-
-    const textoObs = p.estado === 'Cancelado'
-      ? `Cancelado: ${p.motivoCancelacion || '-'}`
-      : (p.obs || '-');
-
-    const puedeCancelar = p.estado !== 'Entregado' && p.estado !== 'Cancelado';
-    const botonCancelar = puedeCancelar
-      ? `<button type="button" data-action="open-cancel-order" data-order-id="${p.id}" class="bg-red-950/85 hover:bg-red-800 text-red-200 border border-red-500/40 font-bold px-2.5 py-1 rounded-lg text-[11px] transition cursor-pointer">
-           Cancelar
-         </button>`
-      : `<span class="text-[#7c8c6e]">-</span>`;
-
-    return `
-      <tr class="hover:bg-[#1c3b13]/55 transition ${p.estado === 'Cancelado' ? 'opacity-70' : ''}">
-        <td class="py-2.5 px-3 font-black text-[#e5c100]">${escapeHtml(p.id)}</td>
-        <td class="py-2.5 px-3 text-[#d7decb]">${escapeHtml(p.fecha)}</td>
-        <td class="py-2.5 px-3 font-bold text-white">${escapeHtml(p.cliente)}</td>
-        <td class="py-2.5 px-3 font-bold text-[#fde047]">${escapeHtml(p.domi || '-')}</td>
-        <td class="py-2.5 px-3 text-center font-bold">${p.cerdo}</td>
-        <td class="py-2.5 px-3 text-center font-bold">${p.pollo}</td>
-        <td class="py-2.5 px-3 text-center font-bold">${p.mixto}</td>
-        <td class="py-2.5 px-3 text-center font-black text-[#e5c100]">${p.totalPasteles}</td>
-        <td class="py-2.5 px-3 text-[#d7decb]">${escapeHtml(p.direccion)}</td>
-        <td class="py-2.5 px-3 text-[#d7decb]">${escapeHtml(p.telefono)}</td>
-        <td class="py-2.5 px-3"><span class="status-badge ${estadoClase}">${escapeHtml(p.estado)}</span></td>
-        <td class="py-2.5 px-3 font-black text-[#a7e068]">${formatMoney(p.valor)}</td>
-        <td class="py-2.5 px-3 font-semibold text-[#f4f4e6]">${escapeHtml(p.medioPago)}</td>
-        <td class="py-2.5 px-3"><span class="status-badge ${compraClase}">${escapeHtml(p.estadoCompra)}</span></td>
-        <td class="py-2.5 px-3 ${p.estado === 'Cancelado' ? 'text-red-300 font-semibold' : 'text-[#b8c4ab]'}">${escapeHtml(textoObs)}</td>
-        <td class="py-2.5 px-3 text-center">${botonCancelar}</td>
-      </tr>
-    `;
-  }).join('');
-}
-
-// =========================================================================
-// VISTA 5: BALANCE FINANCIERO, ESTADO DE RESULTADOS Y CUADRE DE CAJA
-// =========================================================================
-function sumarRecaudo(listaPedidos, medioPago, estadoCompra) {
-  return pedidosValidos(listaPedidos)
-    .filter((p) => p.medioPago === medioPago && p.estadoCompra === estadoCompra)
-    .reduce((acc, p) => acc + p.valor, 0);
-}
-
-function calcularMetricasBalance(listaPedidos) {
-  const validos = pedidosValidos(listaPedidos);
-  const vendidos = totalPastelesVendidos(validos);
-  const ventasPasteles = vendidos * PRECIO_PASTEL;
-  const totalDomicilios = validos.reduce((acc, p) => acc + (p.domicilioValor || 0), 0);
-  const utilidadBrutaPasteles = ventasPasteles - state.costoProduccionDia;
-  const resultadoNetoOperativo = utilidadBrutaPasteles + totalDomicilios;
-  const totalGeneral = ventasPasteles + totalDomicilios;
-  const minimo = minimoPastelesEquilibrio();
-  const totalEfectivo = sumarRecaudo(validos, 'Efectivo', 'Pagado');
-  const totalTransferencia = sumarRecaudo(validos, 'Transferencia', 'Pagado');
-  const totalDebe = validos
-    .filter((p) => p.estadoCompra === 'Debe')
-    .reduce((acc, p) => acc + p.valor, 0);
-
-  const cuadresDomi = REPARTIDORES.map((nombre) => {
-    const baseInicial = state.basesDomiciliarios[nombre] || 0;
-    const pedidosDomi = validos.filter((p) => p.domi === nombre);
-    const entregadosDomi = pedidosDomi.filter((p) => p.estado === 'Entregado');
-    const enRutaDomi = pedidosDomi.filter((p) => p.estado === 'En reparto');
-    const efectivoCobrado = sumarRecaudo(entregadosDomi, 'Efectivo', 'Pagado');
-    const transferenciaCobrada = sumarRecaudo(entregadosDomi, 'Transferencia', 'Pagado');
-    return {
-      nombre,
-      baseInicial,
-      entregadosCount: entregadosDomi.length,
-      enRutaCount: enRutaDomi.length,
-      efectivoCobrado,
-      transferenciaCobrada,
-      totalEfectivoEntregar: baseInicial + efectivoCobrado
-    };
-  });
-
-  return {
-    vendidos,
-    ventasPasteles,
-    totalDomicilios,
-    utilidadBrutaPasteles,
-    resultadoNetoOperativo,
-    totalGeneral,
-    minimo,
-    totalEfectivo,
-    totalTransferencia,
-    totalDebe,
-    cuadresDomi
-  };
-}
-
-function renderizarEstadoResultados(m) {
-  if (!dom.estadoResultadosBody) return;
-
-  const formatoConSigno = (monto, esNegativo = false) => {
-    const absFmt = formatMoney(Math.abs(monto));
-    if (esNegativo) return `- ${absFmt}`;
-    return monto < 0 ? `- ${absFmt}` : absFmt;
-  };
-
-  dom.estadoResultadosBody.innerHTML = `
-    <div class="flex justify-between items-center py-1 text-[#f4f4e6]">
-      <span>Ingresos por Ventas de Pasteles (${m.vendidos} × ${formatMoney(PRECIO_PASTEL)})</span>
-      <span class="font-extrabold">${formatMoney(m.ventasPasteles)}</span>
-    </div>
-
-    <div class="flex justify-between items-center py-1 text-red-300">
-      <span>(-) Costo Total de Producción del Día</span>
-      <span class="font-extrabold">${formatoConSigno(state.costoProduccionDia, true)}</span>
-    </div>
-
-    <div class="flex justify-between items-center py-2 px-3 rounded-xl bg-[#12260d] border border-[#284715]">
-      <span class="font-extrabold text-[#e5c100]">(=) Utilidad / Pérdida Bruta en Pasteles</span>
-      <span class="font-black ${m.utilidadBrutaPasteles >= 0 ? 'text-[#a7e068]' : 'text-red-300'}">${formatoConSigno(m.utilidadBrutaPasteles)}</span>
-    </div>
-
-    <div class="flex justify-between items-center py-1 text-[#c4d0b8]">
-      <span>(+) Ingresos por Domicilios</span>
-      <span class="font-extrabold text-[#f4f4e6]">+ ${formatMoney(m.totalDomicilios)}</span>
-    </div>
-
-    <div class="flex justify-between items-center pt-2.5 border-t border-[#2b4d16]">
-      <span class="text-base font-black text-white">(=) Resultado Neto Operativo</span>
-      <span class="text-lg font-black ${m.resultadoNetoOperativo >= 0 ? 'text-[#a7e068]' : 'text-red-300'}">${formatoConSigno(m.resultadoNetoOperativo)}</span>
-    </div>
-  `;
-}
-
-function renderizarBalance() {
-  if (!dom.balVentasPasteles) return;
-
-  const listaActiva = obtenerPedidosFiltrados();
-  const m = calcularMetricasBalance(listaActiva);
-
-  const etiquetaScope =
-    state.filtroHistorialModo === 'todo' ? 'Todo el historial acumulado' :
-    state.filtroHistorialModo === 'fecha' ? `Fecha filtrada: ${obtenerFechaFormateada(state.filtroHistorialFecha)}` :
-    `Jornada de hoy (${obtenerFechaFormateada(obtenerFechaHoyISO())})`;
-
-  dom.balScopeSubtitle.textContent = `${etiquetaScope} • Cruce en tiempo real de ventas, costos, efectivo y transferencias.`;
-
-  dom.balVentasPasteles.textContent = formatMoney(m.ventasPasteles);
-  dom.balDetallePasteles.textContent = `${m.vendidos} pasteles × ${formatMoney(PRECIO_PASTEL)}`;
-
-  dom.balCostoProduccion.textContent = formatMoney(state.costoProduccionDia);
-  dom.balPuntoEquilibrioInfo.textContent = `Meta equilibrio: ${m.minimo} pasteles`;
-
-  dom.balUtilidadNeta.textContent = `${m.utilidadBrutaPasteles < 0 ? '-' : ''}${formatMoney(Math.abs(m.utilidadBrutaPasteles))}`;
-  if (m.utilidadBrutaPasteles >= 0) {
-    dom.balUtilidadNeta.className = 'text-2xl font-black text-[#a7e068] mt-1 block';
-    dom.balCardUtilidad.className = 'candelaria-surface border-2 border-[#a7e068]/70 rounded-2xl p-4';
-    dom.balEstadoUtilidad.className = 'text-xs font-bold text-[#c7f08c] mt-1 block';
-    dom.balEstadoUtilidad.textContent = '✅ Costos cubiertos • En ganancia';
-  } else {
-    dom.balUtilidadNeta.className = 'text-2xl font-black text-[#e5c100] mt-1 block';
-    dom.balCardUtilidad.className = 'candelaria-surface border-2 rounded-2xl p-4';
-    dom.balEstadoUtilidad.className = 'text-xs font-bold text-[#e5c100] mt-1 block';
-    dom.balEstadoUtilidad.textContent = `Faltan ${Math.max(0, m.minimo - m.vendidos)} pasteles para cubrir costo`;
-  }
-
-  dom.balTotalGeneral.textContent = formatMoney(m.totalGeneral);
-  dom.balTotalDomicilios.textContent = `Incluye ${formatMoney(m.totalDomicilios)} de domicilios`;
-
-  renderizarEstadoResultados(m);
-
-  dom.balTotalEfectivo.textContent = formatMoney(m.totalEfectivo);
-  dom.balTotalTransferencia.textContent = formatMoney(m.totalTransferencia);
-  dom.balTotalDebe.textContent = formatMoney(m.totalDebe);
-
-  dom.balDriversGrid.innerHTML = m.cuadresDomi.map((d) => `
-    <div class="candelaria-surface rounded-2xl p-5 space-y-3">
-      <div class="flex items-center justify-between border-b border-[#2b4d16]/80 pb-3">
-        <div class="flex items-center gap-2.5">
-          <span class="text-2xl">${d.nombre === 'Mateo' ? '🧢' : '🪖'}</span>
-          <div>
-            <h4 class="text-lg font-black text-white">${d.nombre}</h4>
-            <span class="text-xs text-[#b8c4ab]">${d.entregadosCount} entregados • ${d.enRutaCount} en ruta</span>
-          </div>
-        </div>
-        <span class="candelaria-btn-secondary text-[#e5c100] text-xs font-bold px-3 py-1 rounded-full">
-          Base: ${formatMoney(d.baseInicial)}
-        </span>
-      </div>
-
-      <div class="space-y-2 text-sm">
-        <div class="flex justify-between text-[#d7decb]">
-          <span>Base inicial entregada:</span>
-          <span class="font-bold">${formatMoney(d.baseInicial)}</span>
-        </div>
-        <div class="flex justify-between text-[#c7f08c]">
-          <span>+ Cobrado en Efectivo:</span>
-          <span class="font-bold">${formatMoney(d.efectivoCobrado)}</span>
-        </div>
-        <div class="flex justify-between text-sky-300">
-          <span>Cobrado por Transferencia:</span>
-          <span class="font-bold">${formatMoney(d.transferenciaCobrada)}</span>
-        </div>
-        <div class="pt-2 border-t border-[#2b4d16]/80 flex justify-between items-center">
-          <span class="font-extrabold text-[#f4f4e6]">💵 Total Efectivo a Entregar en Caja:</span>
-          <span class="text-lg font-black text-[#a7e068]">${formatMoney(d.totalEfectivoEntregar)}</span>
-        </div>
-      </div>
-    </div>
-  `).join('');
-}
-
-// =========================================================================
-// EXPORTACIÓN A EXCEL (.XLSX) CON PEDIDOS, BALANCE Y CUADRE DE CAJA
+// EXPORTACIÓN A EXCEL (.XLSX) CON PEDIDOS, COSTOS, BALANCE Y CUADRE DE CAJA
 // =========================================================================
 function exportarReporteExcel() {
   if (typeof XLSX === 'undefined') {
@@ -1720,6 +2040,7 @@ function exportarReporteExcel() {
   }
 
   const lista = obtenerPedidosFiltrados();
+  const costos = obtenerCostosFiltrados();
   const m = calcularMetricasBalance(lista);
   const libro = XLSX.utils.book_new();
 
@@ -1743,16 +2064,23 @@ function exportarReporteExcel() {
     'MOTIVO CANCELACION': p.motivoCancelacion || '-'
   }));
 
+  const filasCostos = costos.map((c) => ({
+    FECHA: c.fecha,
+    CATEGORIA: c.categoria,
+    ITEM: c.item,
+    VALOR: c.valor,
+    DESCRIPCION: c.descripcion || '-'
+  }));
+
   const filasBalance = [
-    { Concepto: 'Ingresos por Ventas de Pasteles', Valor: m.ventasPasteles, Detalle: `${m.vendidos} pasteles a ${formatMoney(PRECIO_PASTEL)}` },
-    { Concepto: 'Costo de Producción', Valor: -state.costoProduccionDia, Detalle: `Meta equilibrio: ${m.minimo} pasteles` },
-    { Concepto: 'Utilidad / Pérdida Bruta en Pasteles', Valor: m.utilidadBrutaPasteles, Detalle: m.utilidadBrutaPasteles >= 0 ? 'Costos cubiertos' : 'Pendiente cubrir costo' },
-    { Concepto: 'Ingresos por Domicilios', Valor: m.totalDomicilios, Detalle: 'Suma de valores de envío' },
-    { Concepto: 'Resultado Neto Operativo', Valor: m.resultadoNetoOperativo, Detalle: 'Utilidad bruta pasteles + domicilios' },
-    { Concepto: 'Total Recaudado General', Valor: m.totalGeneral, Detalle: 'Pasteles + Domicilios (excluye cancelados)' },
-    { Concepto: 'Ventas en Efectivo (Pagado)', Valor: m.totalEfectivo, Detalle: 'Pagos confirmados en efectivo' },
-    { Concepto: 'Ventas por Transferencia (Pagado)', Valor: m.totalTransferencia, Detalle: 'Pagos confirmados por transferencia' },
-    { Concepto: 'Pendiente por Cobrar (Debe)', Valor: m.totalDebe, Detalle: 'Pedidos entregados/activos con estado Debe' }
+    { Concepto: 'Ventas (Efectivo / Transferencias Pagadas)', Valor: m.ventasCobradasSinDomi },
+    { Concepto: '(+) Domicilios (Pagados)', Valor: m.domiciliosCobrados },
+    { Concepto: '(-) Costos de Producción y Operación', Valor: -m.costoTotal },
+    { Concepto: '(=) Utilidad Neta (Sin contar Debe)', Valor: m.utilidadNetaCobrada },
+    { Concepto: 'Pendientes por Cobrar (Debe)', Valor: m.totalDebe },
+    { Concepto: '(=) Utilidad Neta Proyectada (Contando Todo)', Valor: m.utilidadNetaTotal },
+    { Concepto: 'Ventas en Efectivo (Pagado)', Valor: m.totalEfectivo },
+    { Concepto: 'Ventas por Transferencia (Pagado)', Valor: m.totalTransferencia }
   ];
 
   const filasCuadre = m.cuadresDomi.map((d) => ({
@@ -1765,31 +2093,26 @@ function exportarReporteExcel() {
     'TOTAL EFECTIVO A ENTREGAR EN CAJA': d.totalEfectivoEntregar
   }));
 
-  const hojaPedidos = XLSX.utils.json_to_sheet(
-    filasPedidos.length > 0 ? filasPedidos : [{ ID: '', CLIENTE: 'Sin registros en el filtro seleccionado' }]
-  );
-  const hojaBalance = XLSX.utils.json_to_sheet(filasBalance);
-  const hojaCuadre = XLSX.utils.json_to_sheet(filasCuadre);
-
-  XLSX.utils.book_append_sheet(libro, hojaPedidos, 'Pedidos');
-  XLSX.utils.book_append_sheet(libro, hojaBalance, 'Estado y Balance');
-  XLSX.utils.book_append_sheet(libro, hojaCuadre, 'Cuadre Domiciliarios');
+  XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(filasPedidos.length ? filasPedidos : [{ ID: 'Sin registros' }]), 'Pedidos');
+  XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(filasCostos.length ? filasCostos : [{ ITEM: 'Sin costos registrados' }]), 'Costos y Gastos');
+  XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(filasBalance), 'Estado y Balance');
+  XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(filasCuadre), 'Cuadre Domiciliarios');
 
   const fechaArchivo = extraerPartesFecha(
     state.filtroHistorialModo === 'fecha' ? state.filtroHistorialFecha : obtenerFechaHoyISO()
   );
   const sufijo = state.filtroHistorialModo === 'todo' ? 'Historial_Completo' : `${fechaArchivo.dd}-${fechaArchivo.mm}-${fechaArchivo.yyyy}`;
   XLSX.writeFile(libro, `CentralCandess_Reporte_${sufijo}.xlsx`);
-  mostrarToast('📥 Archivo Excel (.xlsx) descargado con Pedidos, Estado de Resultados y Cuadres.', 'success');
+  mostrarToast('📥 Archivo Excel (.xlsx) descargado con Pedidos, Costos, Estado de Resultados y Cuadres.', 'success');
 }
 
 function actualizarTodasLasVistas() {
   actualizarIndicadorEquilibrio();
   renderizarCocina();
-  renderizarListaRapidaPedidos();
-  renderizarDomiciliario();
   renderizarTablaSheets();
+  renderizarCostos();
   renderizarBalance();
+  renderizarDomiciliario();
 }
 
 // =========================================================================
@@ -1805,6 +2128,20 @@ function registrarEventos() {
     e.preventDefault();
     registrarPedidoManual();
   });
+
+  if (dom.editOrderForm) {
+    dom.editOrderForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      guardarEdicionPedido();
+    });
+  }
+
+  if (dom.costForm) {
+    dom.costForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      registrarCostoOperativo();
+    });
+  }
 
   if (dom.voiceSelect) {
     dom.voiceSelect.addEventListener('change', (e) => cambiarVozSeleccionada(e.target.value));
@@ -1841,15 +2178,17 @@ function registrarEventos() {
 
   dom.historyFilterMode.addEventListener('change', (e) => {
     state.filtroHistorialModo = e.target.value;
+    actualizarBarraInventario();
     actualizarTodasLasVistas();
   });
 
   dom.historyFilterDate.addEventListener('change', (e) => {
     state.filtroHistorialFecha = e.target.value || obtenerFechaHoyISO();
+    actualizarBarraInventario();
     actualizarTodasLasVistas();
   });
 
-  document.querySelectorAll('.nav-btn').forEach((btn) => {
+  document.querySelectorAll('[data-view]').forEach((btn) => {
     btn.addEventListener('click', () => cambiarVista(btn.getAttribute('data-view')));
   });
 
@@ -1873,56 +2212,73 @@ function registrarEventos() {
     }
 
     const actionBtn = e.target.closest('[data-action]');
-    if (!actionBtn) return;
+    if (actionBtn) {
+      const action = actionBtn.getAttribute('data-action');
+      const orderId = actionBtn.getAttribute('data-order-id');
+      const costId = actionBtn.getAttribute('data-cost-id');
 
-    const action = actionBtn.getAttribute('data-action');
-    const orderId = actionBtn.getAttribute('data-order-id');
+      switch (action) {
+        case 'toggle-sidebar': alternarSidebar(); break;
+        case 'preview-voice': probarVozActual(); break;
+        case 'request-logout': solicitarSalirRol(); break;
+        case 'cancel-logout': cerrarModalSalirRol(); break;
+        case 'confirm-logout': confirmarSalirRol(); break;
+        case 'request-reset-system': solicitarReinicioSistema(); break;
+        case 'cancel-reset-system': cerrarModalReinicioSistema(); break;
+        case 'confirm-reset-system': confirmarReinicioSistema(); break;
+        case 'save-inventory': solicitarConfirmacionJornada(); break;
+        case 'cancel-update-jornada': cancelarConfirmacionJornada(); break;
+        case 'confirm-update-jornada': aplicarActualizacionJornada(); break;
+        case 'deselect-order': state.pedidoSeleccionadoId = null; renderizarTablaSheets(); break;
+        case 'open-edit-order': abrirModalEditarPedido(orderId); break;
+        case 'close-edit-order-modal': cerrarModalEditarPedido(); break;
+        case 'open-cancel-order': abrirModalCancelarPedido(orderId); break;
+        case 'close-cancel-order-modal': cerrarModalCancelarPedido(); break;
+        case 'confirm-cancel-order': confirmarCancelacionPedido(); break;
+        case 'delete-cost': eliminarCostoOperativo(costId); break;
+        case 'close-cash-and-print': cerrarCuadreEImprimirBalance(); break;
+        case 'dismiss-sold-out': cerrarAvisoVentaTotal(); break;
+        case 'reopen-sold-out': reabrirAvisoVentaTotal(); break;
+        case 'restart-production': reiniciarNuevaProduccion(); break;
+        case 'simulate-sheets': simularRegistroDesdeSheets(); break;
+        case 'export-excel': exportarReporteExcel(); break;
+        case 'repeat-voice': repetirVozActual(); break;
+        case 'print-ticket': imprimirTicketPedido(orderId); break;
+        case 'mark-ready': marcarPedidoListo(orderId); break;
+        case 'request-driver-change': solicitarCambioDomi(); break;
+        case 'cancel-driver-change': cerrarModalConfirmacionDomi(); break;
+        case 'confirm-driver-change': confirmarCambioDomi(); break;
+        case 'take-order': tomarPedidoParaReparto(orderId); break;
+        case 'request-return-queue': solicitarDevolverACola(orderId); break;
+        case 'cancel-return-queue': cerrarModalDevolverCola(); break;
+        case 'confirm-return-queue': confirmarDevolverACola(); break;
+        case 'mark-delivered': marcarPedidoEntregado(orderId); break;
+      }
+      return;
+    }
 
-    switch (action) {
-      case 'toggle-sidebar': alternarSidebar(); break;
-      case 'preview-voice': probarVozActual(); break;
-      case 'request-logout': solicitarSalirRol(); break;
-      case 'cancel-logout': cerrarModalSalirRol(); break;
-      case 'confirm-logout': confirmarSalirRol(); break;
-      case 'close-jornada-modal': cerrarModalJornada(); break;
-      case 'save-inventory': solicitarConfirmacionJornada(); break;
-      case 'cancel-update-jornada': cancelarConfirmacionJornada(); break;
-      case 'confirm-update-jornada': aplicarActualizacionJornada(); break;
-      case 'open-cancel-order': abrirModalCancelarPedido(orderId); break;
-      case 'close-cancel-order-modal': cerrarModalCancelarPedido(); break;
-      case 'confirm-cancel-order': confirmarCancelacionPedido(); break;
-      case 'dismiss-sold-out': cerrarAvisoVentaTotal(); break;
-      case 'reopen-sold-out': reabrirAvisoVentaTotal(); break;
-      case 'restart-production': reiniciarNuevaProduccion(); break;
-      case 'open-config': abrirAjusteInventario(); break;
-      case 'simulate-sheets': simularRegistroDesdeSheets(); break;
-      case 'export-excel': exportarReporteExcel(); break;
-      case 'repeat-voice': repetirVozActual(); break;
-      case 'print-ticket': imprimirTicketPedido(orderId); break;
-      case 'mark-ready': marcarPedidoListo(orderId); break;
-      case 'request-driver-change': solicitarCambioDomi(); break;
-      case 'cancel-driver-change': cerrarModalConfirmacionDomi(); break;
-      case 'confirm-driver-change': confirmarCambioDomi(); break;
-      case 'take-order': tomarPedidoParaReparto(orderId); break;
-      case 'request-return-queue': solicitarDevolverACola(orderId); break;
-      case 'cancel-return-queue': cerrarModalDevolverCola(); break;
-      case 'confirm-return-queue': confirmarDevolverACola(); break;
-      case 'mark-delivered': marcarPedidoEntregado(orderId); break;
+    const rowEl = e.target.closest('[data-select-order-id]');
+    if (rowEl) {
+      seleccionarPedidoEnTabla(rowEl.getAttribute('data-select-order-id'));
     }
   });
 
   document.addEventListener('keydown', (e) => {
     if (e.code === 'Escape') {
+      if (!document.getElementById('editOrderModal').classList.contains('hidden')) {
+        cerrarModalEditarPedido();
+        return;
+      }
       if (!document.getElementById('cancelOrderModal').classList.contains('hidden')) {
         cerrarModalCancelarPedido();
         return;
       }
-      if (!document.getElementById('confirmUpdateJornadaModal').classList.contains('hidden')) {
-        cancelarConfirmacionJornada();
+      if (!document.getElementById('confirmResetSystemModal').classList.contains('hidden')) {
+        cerrarModalReinicioSistema();
         return;
       }
-      if (!document.getElementById('invModal').classList.contains('hidden')) {
-        cerrarModalJornada();
+      if (!document.getElementById('confirmUpdateJornadaModal').classList.contains('hidden')) {
+        cancelarConfirmacionJornada();
         return;
       }
       if (state.mobileSidebarAbierto) {
@@ -1942,9 +2298,10 @@ function registrarEventos() {
     const modalesCerrados = [
       'roleSelectModal',
       'confirmLogoutRoleModal',
+      'confirmResetSystemModal',
       'confirmUpdateJornadaModal',
       'cancelOrderModal',
-      'invModal',
+      'editOrderModal',
       'soldOutModal',
       'confirmDriverModal',
       'confirmReturnQueueModal'
@@ -1966,6 +2323,7 @@ window.addEventListener('DOMContentLoaded', () => {
     window.speechSynthesis.onvoiceschanged = cargarVoces;
   }
   establecerFechaHoyPorDefecto();
+  precargarFormularioJornada();
   registrarEventos();
   actualizarBarraInventario();
   recalcularTotalForm();
