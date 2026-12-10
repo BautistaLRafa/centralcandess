@@ -1,6 +1,3 @@
-// =========================================================================
-// CENTRALCANDESS — SCRIPT PRINCIPAL (FIREBASE AUTH + REALTIME DATABASE)
-// =========================================================================
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
 import {
   getAuth,
@@ -15,11 +12,9 @@ import {
   set,
   update,
   remove,
-  onValue,
-  off
+  onValue
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js";
 
-// Configuración oficial de Firebase para CentralCandessDB
 const firebaseConfig = {
   apiKey: "AIzaSyCb_dVjrkLRA19IZPCVIE312v7uZSfQFi0",
   authDomain: "centralcandessdb.firebaseapp.com",
@@ -30,558 +25,322 @@ const firebaseConfig = {
   appId: "1:796163452470:web:6bee8bf40b40bba5437297"
 };
 
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getDatabase(app);
+// =========================================================================
+// CONSTANTES Y CONFIGURACIÓN DE ROLES
+// =========================================================================
+const PRECIO_PASTEL = 22000;
+const SABORES = ['pollo', 'cerdo', 'mixto'];
+const REPARTIDORES = ['Mateo', 'Rafael'];
+const LOW_STOCK_THRESHOLD = 5;
+const STORAGE_KEY = 'pasteles_sistema_historial_v2';
+const VOICE_PREF_KEY = 'centralcandess_voz_seleccionada';
+const VOICE_SPEED_KEY = 'centralcandess_voz_velocidad';
+const SIDEBAR_PREF_KEY = 'centralcandess_sidebar_colapsado';
+const RUTA_CAMPANA = 'sounds/campana-de-box.mp3';
 
-// =========================================================================
-// ESTADO EN MEMORIA Y REFERENCIAS DEL DOM
-// =========================================================================
-const state = {
-  user: null,
-  rol: null, // "admin" | "cocina" | "domiciliario"
-  jornada: {
-    activa: false,
-    fecha: "",
-    stockInicial: { cerdo: 0, pollo: 0, mixto: 0 },
-    stockActual: { cerdo: 0, pollo: 0, mixto: 0 },
-    precioUnitario: 12000
+const VELOCIDADES_VOZ = {
+  lenta: { rate: 0.82, label: 'Lenta' },
+  normal: { rate: 1.02, label: 'Normal' },
+  rapida: { rate: 1.25, label: 'Rápida' }
+};
+
+const PERMISOS_POR_ROL = {
+  admin: {
+    nombreDefault: 'Admin',
+    vistasPermitidas: ['jornada', 'cocina', 'pedidos', 'costos', 'balance', 'domiciliario'],
+    vistaInicial: 'balance'
   },
-  pedidos: {},
-  costos: {},
-  selectedOrderId: null,
-  dbListeners: []
+  operacion: {
+    nombreDefault: 'Cocina y Pedidos',
+    vistasPermitidas: ['cocina', 'pedidos', 'jornada'],
+    vistaInicial: 'cocina'
+  },
+  domiciliario: {
+    nombreDefault: 'Domicilio',
+    vistasPermitidas: ['domiciliario', 'cuadre-domi'],
+    vistaInicial: 'domiciliario'
+  }
 };
 
-const el = {
-  appShell: document.querySelector(".app-shell"),
-  sidebar: document.querySelector(".app-sidebar"),
-  mobileBackdrop: document.getElementById("mobileSidebarBackdrop"),
-  roleSelectModal: document.getElementById("roleSelectModal"),
-  loginForm: document.getElementById("loginForm"),
-  loginEmail: document.getElementById("loginEmail"),
-  loginPass: document.getElementById("loginPass"),
-  btnLoginSubmit: document.getElementById("btnLoginSubmit"),
-  logoutModal: document.getElementById("logoutConfirmModal"),
-  btnConfirmLogout: document.getElementById("btnConfirmLogout"),
-  btnCancelLogout: document.getElementById("btnCancelLogout"),
-  toastContainer: document.getElementById("toastContainer"),
-  ticketPrintArea: document.getElementById("ticketPrintArea"),
-  activeUserBadge: document.getElementById("activeUserBadge"),
-  activeRoleBadge: document.getElementById("activeRoleBadge"),
-  ordersTableBody: document.getElementById("ordersTableBody"),
-  costsTableBody: document.getElementById("costsTableBody")
+const MUESTRAS_SHEETS = [
+  { cliente: 'Andrés Mendoza', telefono: '3015551234', direccion: 'Cra 19 # 15-40, El Jardín', pollo: 2, cerdo: 1, mixto: 0, domicilio: 4000, medioPago: 'Transferencia', estadoCompra: 'Pagado', obs: 'Con bastante ají' },
+  { cliente: 'Camila Torres', telefono: '3104449876', direccion: 'Calle 14 # 4-20, Centro Histórico', pollo: 0, cerdo: 2, mixto: 2, domicilio: 3000, medioPago: 'Efectivo', estadoCompra: 'Debe', obs: 'Lleva cambio de $100.000' },
+  { cliente: 'Jorge Eliecer Ruiz', telefono: '3208887766', direccion: 'Av. Libertador # 26-15, Mamatoco', pollo: 1, cerdo: 1, mixto: 1, domicilio: 5000, medioPago: 'Efectivo', estadoCompra: 'Debe', obs: 'Tocar timbre apartamento 302' },
+  { cliente: 'Valentina Barros', telefono: '3152223344', direccion: 'Calle 29 # 12-08, Los Ángeles', pollo: 3, cerdo: 0, mixto: 1, domicilio: 4000, medioPago: 'Transferencia', estadoCompra: 'Pagado', obs: '' }
+];
+
+const state = {
+  inventario: { pollo: 40, cerdo: 35, mixto: 25 },
+  costoBaseReferencia: 0,
+  basesDomiciliarios: { Mateo: 50000, Rafael: 50000 },
+  jornadaIniciada: false,
+  avisoVentaTotalMostrado: false,
+  pedidos: [],
+  costos: [],
+  secuenciaOrden: 1,
+  secuenciaCosto: 1,
+  pedidoEnPantallaId: null,
+  ultimoPedidoAnunciadoId: null,
+  pedidoSeleccionadoId: null,
+  pedidosExpandidosDomi: [],
+  pedidoPendienteEditarId: null,
+  usuarioActivo: null, // { uid, email, nombre, rol, vistasPermitidas, vistaInicial }
+  domiciliarioActivo: null,
+  subVistaDomiActual: 'disponibles',
+  pedidoPendienteDevolverId: null,
+  pedidoPendienteCancelarId: null,
+  valoresJornadaPendientes: null,
+  filtroHistorialModo: 'hoy',
+  filtroHistorialFecha: '',
+  busquedaHistorial: '',
+  sidebarColapsado: false,
+  mobileSidebarAbierto: false,
+  vozSeleccionadaURI: '',
+  velocidadVoz: 'normal',
+  audioHabilitado: false,
+  audioCtx: null,
+  vocesDisponibles: [],
+  firebaseReady: false,
+  autenticando: false
 };
 
-// =========================================================================
-// UTILIDADES GENERALES
-// =========================================================================
-function mostrarToast(mensaje, tipo = "info") {
-  if (!el.toastContainer) {
-    console.log(`[${tipo.toUpperCase()}] ${mensaje}`);
-    return;
-  }
-
-  const toast = document.createElement("div");
-  toast.className = `toast-item toast--${tipo}`;
-  toast.textContent = mensaje;
-  el.toastContainer.appendChild(toast);
-
-  setTimeout(() => {
-    toast.classList.add("is-hiding");
-    setTimeout(() => toast.remove(), 250);
-  }, 3400);
-}
-
-function formatoMoneda(valor) {
-  const num = Number(valor) || 0;
-  return new Intl.NumberFormat("es-CO", {
-    style: "currency",
-    currency: "COP",
-    maximumFractionDigits: 0
-  }).format(num);
-}
-
-function normalizarRol(rolRaw) {
-  const limpio = String(rolRaw || "").trim().toLowerCase();
-  if (["admin", "administrador"].includes(limpio)) return "admin";
-  if (["cocina", "kitchen", "alistamiento"].includes(limpio)) return "cocina";
-  if (["domiciliario", "domi", "repartidor"].includes(limpio)) return "domiciliario";
-  return "cocina";
-}
-
-function setLoginModalVisible(visible) {
-  if (!el.roleSelectModal) return;
-  el.roleSelectModal.classList.toggle("hidden", !visible);
-  el.roleSelectModal.classList.toggle("flex", visible);
-}
-
-function setLogoutModalVisible(visible) {
-  if (!el.logoutModal) return;
-  el.logoutModal.classList.toggle("hidden", !visible);
-  el.logoutModal.classList.toggle("flex", visible);
-}
-
-function limpiarListenersDB() {
-  state.dbListeners.forEach(({ path, callback }) => {
-    off(ref(db, path), "value", callback);
-  });
-  state.dbListeners = [];
-}
-
-function suscribirRuta(path, onData) {
-  const dbRef = ref(db, path);
-  const cb = (snapshot) => {
-    onData(snapshot.exists() ? snapshot.val() : null);
-  };
-  onValue(dbRef, cb, (error) => {
-    console.error(`Error leyendo ${path}:`, error);
-    mostrarToast(`Sin permiso o error al leer ${path}.`, "error");
-  });
-  state.dbListeners.push({ path, callback: cb });
-}
+const dom = {};
+let app = null;
+let auth = null;
+let db = null;
+let jornadaRef = null;
+let pedidosRef = null;
+let costosRef = null;
+let listenersDatosActivos = false;
 
 // =========================================================================
-// PERMISOS Y VISTAS POR ROL ("admin" | "cocina" | "domiciliario")
+// FIREBASE AUTH + REALTIME DATABASE
 // =========================================================================
-function aplicarPermisosPorRol(rol) {
-  const esAdmin = rol === "admin";
-  const esCocina = rol === "cocina";
-  const esDomi = rol === "domiciliario";
-
-  // Si usas atributos data-role="admin,cocina" o clases en tus botones/secciones:
-  document.querySelectorAll("[data-roles]").forEach((nodo) => {
-    const permitidos = nodo.dataset.roles
-      .split(",")
-      .map((r) => r.trim().toLowerCase());
-    const permitido = permitidos.includes(rol);
-    nodo.classList.toggle("hidden", !permitido);
-  });
-
-  // Controles exclusivos de administración si existen en el DOM
-  const adminOnlyIds = ["btnAdminAjustar", "btnAdminReiniciar", "seccionCostos", "seccionBalance"];
-  adminOnlyIds.forEach((id) => {
-    const elem = document.getElementById(id);
-    if (elem) {
-      elem.classList.toggle("hidden", !esAdmin);
-    }
-  });
-
-  if (el.activeUserBadge) {
-    el.activeUserBadge.textContent = state.user ? state.user.email : "Invitado";
-  }
-  if (el.activeRoleBadge) {
-    el.activeRoleBadge.textContent = rol ? rol.toUpperCase() : "SIN ROL";
-  }
-
-  // Si entra domiciliario o cocina y existe una vista por defecto, priorizar su pestaña
-  if (esDomi) {
-    const tabDomi = document.querySelector('[data-section="reparto"], [data-view="reparto"]');
-    if (tabDomi) tabDomi.click();
-  } else if (esCocina) {
-    const tabCocina = document.querySelector('[data-section="cocina"], [data-view="cocina"]');
-    if (tabCocina) tabCocina.click();
-  }
-}
-
-// =========================================================================
-// AUTENTICACIÓN CON FIREBASE AUTH + LECTURA DE ROL EN REALTIME DB
-// =========================================================================
-async function obtenerRolUsuario(uid, emailFallback = "") {
+function inicializarFirebase() {
   try {
-    const snap = await get(ref(db, `usuarios/${uid}`));
-    if (snap.exists()) {
-      const data = snap.val();
-      if (typeof data === "string") return normalizarRol(data);
-      if (data && data.rol) return normalizarRol(data.rol);
-    }
-  } catch (err) {
-    console.error("No se pudo leer usuarios/" + uid, err);
-  }
+    if (!firebaseConfig || !firebaseConfig.databaseURL) return;
 
-  // Respaldo seguro por correo si aún no existiera o fallara lectura
-  const correo = (emailFallback || "").toLowerCase();
-  if (correo.startsWith("admin@")) return "admin";
-  if (correo.startsWith("domi@")) return "domiciliario";
-  return "cocina";
-}
+    app = initializeApp(firebaseConfig);
+    auth = getAuth(app);
+    db = getDatabase(app);
+    jornadaRef = ref(db, 'jornada');
+    pedidosRef = ref(db, 'pedidos');
+    costosRef = ref(db, 'costos');
+    state.firebaseReady = true;
 
-function iniciarSincronizacionDatos() {
-  limpiarListenersDB();
-
-  suscribirRuta("jornada", (data) => {
-    if (data && typeof data === "object") {
-      state.jornada = {
-        ...state.jornada,
-        ...data
-      };
-    }
-    renderizarResumen();
-  });
-
-  suscribirRuta("pedidos", (data) => {
-    state.pedidos = data && typeof data === "object" ? data : {};
-    renderizarPedidos();
-    renderizarResumen();
-  });
-
-  suscribirRuta("costos", (data) => {
-    state.costos = data && typeof data === "object" ? data : {};
-    renderizarCostos();
-    renderizarResumen();
-  });
-}
-
-onAuthStateChanged(auth, async (user) => {
-  if (!user) {
-    state.user = null;
-    state.rol = null;
-    limpiarListenersDB();
-    setLoginModalVisible(true);
-    aplicarPermisosPorRol("cocina");
-    return;
-  }
-
-  state.user = user;
-  if (el.btnLoginSubmit) el.btnLoginSubmit.disabled = true;
-
-  try {
-    state.rol = await obtenerRolUsuario(user.uid, user.email);
-    setLoginModalVisible(false);
-    aplicarPermisosPorRol(state.rol);
-    iniciarSincronizacionDatos();
-    mostrarToast(`Sesión iniciada como ${user.email} (${state.rol}).`, "success");
-  } catch (err) {
-    console.error("Error cargando perfil:", err);
-    mostrarToast("No fue posible verificar tu rol en la base de datos.", "error");
-  } finally {
-    if (el.btnLoginSubmit) el.btnLoginSubmit.disabled = false;
-    if (el.loginPass) el.loginPass.value = "";
-  }
-});
-
-if (el.loginForm) {
-  el.loginForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const correo = (el.loginEmail?.value || "").trim().toLowerCase();
-    const clave = el.loginPass?.value || "";
-
-    if (!correo || !clave) {
-      mostrarToast("Ingresa tu correo y contraseña.", "warning");
-      return;
-    }
-
-    try {
-      if (el.btnLoginSubmit) el.btnLoginSubmit.disabled = true;
-      await signInWithEmailAndPassword(auth, correo, clave);
-    } catch (error) {
-      console.error("Error de login:", error.code);
-      if (
-        error.code === "auth/invalid-credential" ||
-        error.code === "auth/user-not-found" ||
-        error.code === "auth/wrong-password" ||
-        error.code === "auth/invalid-email"
-      ) {
-        mostrarToast("Correo o clave incorrectos.", "error");
-      } else {
-        mostrarToast("No se pudo iniciar sesión. Intenta de nuevo.", "error");
+    onAuthStateChanged(auth, async (firebaseUser) => {
+      if (!firebaseUser) {
+        state.usuarioActivo = null;
+        state.domiciliarioActivo = null;
+        state.pedidosExpandidosDomi = [];
+        if (dom.driverPanel) dom.driverPanel.classList.add('hidden');
+        if (dom.driverLogin) dom.driverLogin.classList.remove('hidden');
+        setModalVisible('roleSelectModal', true);
+        renderizarDomiciliario();
+        return;
       }
-      if (el.btnLoginSubmit) el.btnLoginSubmit.disabled = false;
-    }
-  });
-}
 
-document.addEventListener("click", (e) => {
-  if (e.target.closest('[data-action="request-logout"]')) {
-    setLogoutModalVisible(true);
+      const perfil = await resolverPerfilUsuario(firebaseUser);
+      if (!perfil) {
+        mostrarToast('⚠️ Tu cuenta no tiene un rol asignado en el sistema.', 'warning', 5000);
+        await signOut(auth);
+        return;
+      }
+
+      state.usuarioActivo = perfil;
+      setModalVisible('roleSelectModal', false);
+      aplicarPermisosRolUI(perfil);
+      activarListenersDatosFirebase();
+
+      if (!state.jornadaIniciada && perfil.vistasPermitidas.includes('jornada')) {
+        precargarFormularioJornada();
+        cambiarVista('jornada');
+        mostrarToast('👋 Configura la Jornada del día para iniciar en Alistamiento.', 'info');
+      } else {
+        cambiarVista(perfil.vistaInicial);
+        mostrarToast(`✅ Sesión activa: ${perfil.nombre}`, 'success');
+      }
+    });
+  } catch (err) {
+    console.warn('Firebase no inicializado:', err);
   }
-});
-
-if (el.btnCancelLogout) {
-  el.btnCancelLogout.addEventListener("click", () => {
-    setLogoutModalVisible(false);
-  });
 }
 
-if (el.btnConfirmLogout) {
-  el.btnConfirmLogout.addEventListener("click", async () => {
-    try {
-      await signOut(auth);
-      setLogoutModalVisible(false);
-      mostrarToast("Cerraste sesión correctamente.", "info");
-    } catch (err) {
-      console.error("Error al cerrar sesión:", err);
-      mostrarToast("No se pudo cerrar sesión.", "error");
+async function resolverPerfilUsuario(firebaseUser) {
+  let rolDetectado = null;
+  let nombreDetectado = firebaseUser.displayName || '';
+
+  try {
+    const userSnap = await get(ref(db, `usuarios/${firebaseUser.uid}`));
+    if (userSnap.exists()) {
+      const data = userSnap.val();
+      if (data.rol && PERMISOS_POR_ROL[data.rol]) {
+        rolDetectado = data.rol;
+      }
+      if (data.nombre) {
+        nombreDetectado = data.nombre;
+      }
     }
-  });
-}
 
-// =========================================================================
-// OPERACIONES EN REALTIME DATABASE (PEDIDOS, COSTOS, JORNADA)
-// Respetando reglas .validate:
-// - pedidos/$pedidoId: id, cliente, totalPasteles (number), valor (number >= 0), estado
-// - costos/$costoId: id, item, valor (number >= 0)
-// =========================================================================
-async function guardarPedido(pedidoData) {
-  if (!state.user) {
-    mostrarToast("Debes iniciar sesión primero.", "warning");
-    return false;
+    if (!rolDetectado) {
+      const allUsersSnap = await get(ref(db, 'usuarios'));
+      if (allUsersSnap.exists()) {
+        const usuariosMap = allUsersSnap.val();
+        const correoMinus = (firebaseUser.email || '').toLowerCase();
+        const match = Object.values(usuariosMap).find(
+          (u) => u && typeof u.correo === 'string' && u.correo.toLowerCase() === correoMinus
+        );
+        if (match && match.rol && PERMISOS_POR_ROL[match.rol]) {
+          rolDetectado = match.rol;
+          if (match.nombre) nombreDetectado = match.nombre;
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('Error consultando perfil de usuario en DB:', err);
   }
 
-  const id = String(pedidoData.id || `PED-${Date.now()}`).trim();
-  const cerdo = Math.max(0, Number(pedidoData.cerdo) || 0);
-  const pollo = Math.max(0, Number(pedidoData.pollo) || 0);
-  const mixto = Math.max(0, Number(pedidoData.mixto) || 0);
-  const totalPasteles = Number(
-    pedidoData.totalPasteles ?? cerdo + pollo + mixto
-  );
-  const valor = Math.max(0, Number(pedidoData.valor) || 0);
-  const cliente = String(pedidoData.cliente || "Cliente sin nombre").trim();
-  const estado = String(pedidoData.estado || "Pendiente").trim();
+  if (!rolDetectado) {
+    const correo = (firebaseUser.email || '').toLowerCase();
+    if (correo.includes('admin')) rolDetectado = 'admin';
+    else if (correo.includes('domi') || correo.includes('reparto') || correo.includes('moto')) rolDetectado = 'domiciliario';
+    else if (correo.includes('cocina') || correo.includes('operacion') || correo.includes('pastel')) rolDetectado = 'operacion';
+  }
 
-  const payload = {
-    ...pedidoData,
-    id,
-    cliente,
-    cerdo,
-    pollo,
-    mixto,
-    totalPasteles,
-    valor,
-    estado,
-    actualizadoPor: state.user.email,
+  if (!rolDetectado || !PERMISOS_POR_ROL[rolDetectado]) {
+    return null;
+  }
+
+  const basePermisos = PERMISOS_POR_ROL[rolDetectado];
+  return {
+    uid: firebaseUser.uid,
+    email: firebaseUser.email || '',
+    nombre: nombreDetectado || basePermisos.nombreDefault,
+    rol: rolDetectado,
+    vistasPermitidas: basePermisos.vistasPermitidas,
+    vistaInicial: basePermisos.vistaInicial
+  };
+}
+
+function aplicarPermisosRolUI(perfil) {
+  const esAdmin = perfil.rol === 'admin';
+  if (dom.btnAdminAjustar) {
+    dom.btnAdminAjustar.classList.toggle('hidden', !perfil.vistasPermitidas.includes('jornada'));
+  }
+  if (dom.btnAdminReiniciar) {
+    dom.btnAdminReiniciar.classList.toggle('hidden', !esAdmin);
+  }
+
+  document.querySelectorAll('#mainNav .nav-btn').forEach((btn) => {
+    const vistaBtn = btn.getAttribute('data-view');
+    btn.classList.toggle('hidden', !perfil.vistasPermitidas.includes(vistaBtn));
+  });
+}
+
+function activarListenersDatosFirebase() {
+  if (!state.firebaseReady || listenersDatosActivos) return;
+  listenersDatosActivos = true;
+
+  onValue(jornadaRef, (snap) => {
+    const data = snap.val();
+    if (!data) return;
+    if (data.inventario) state.inventario = { pollo: 0, cerdo: 0, mixto: 0, ...data.inventario };
+    if (typeof data.costoBaseReferencia === 'number') state.costoBaseReferencia = data.costoBaseReferencia;
+    if (data.basesDomiciliarios) state.basesDomiciliarios = { Mateo: 50000, Rafael: 50000, ...data.basesDomiciliarios };
+    if (typeof data.jornadaIniciada === 'boolean') state.jornadaIniciada = data.jornadaIniciada;
+    if (typeof data.avisoVentaTotalMostrado === 'boolean') state.avisoVentaTotalMostrado = data.avisoVentaTotalMostrado;
+    if (typeof data.secuenciaOrden === 'number') state.secuenciaOrden = data.secuenciaOrden;
+    if (typeof data.secuenciaCosto === 'number') state.secuenciaCosto = data.secuenciaCosto;
+
+    guardarHistorialLocalSolo();
+    actualizarBarraInventario();
+    actualizarTodasLasVistas();
+    verificarVentaTotal();
+  }, (err) => {
+    console.warn('Error escuchando jornada en Firebase:', err);
+  });
+
+  onValue(pedidosRef, (snap) => {
+    const val = snap.val();
+    const lista = val
+      ? Object.values(val).map((p) => ({ ...p, enCamino: Boolean(p.enCamino), listoEnCocina: Boolean(p.listoEnCocina) }))
+      : [];
+    lista.sort((a, b) => (a.creadoEn || 0) - (b.creadoEn || 0));
+    state.pedidos = lista;
+
+    guardarHistorialLocalSolo();
+    actualizarBarraInventario();
+    actualizarTodasLasVistas();
+  }, (err) => {
+    console.warn('Error escuchando pedidos en Firebase:', err);
+  });
+
+  onValue(costosRef, (snap) => {
+    const val = snap.val();
+    state.costos = val ? Object.values(val) : [];
+    guardarHistorialLocalSolo();
+    actualizarBarraInventario();
+    actualizarTodasLasVistas();
+  }, (err) => {
+    console.warn('Error escuchando costos en Firebase:', err);
+  });
+}
+
+function sincronizarJornadaFirebase() {
+  if (!state.firebaseReady || !jornadaRef || !state.usuarioActivo) return;
+  update(jornadaRef, {
+    inventario: state.inventario,
+    costoBaseReferencia: state.costoBaseReferencia,
+    basesDomiciliarios: state.basesDomiciliarios,
+    jornadaIniciada: state.jornadaIniciada,
+    avisoVentaTotalMostrado: state.avisoVentaTotalMostrado,
+    secuenciaOrden: state.secuenciaOrden,
+    secuenciaCosto: state.secuenciaCosto,
+    actualizadoEn: Date.now(),
+    actualizadoPor: state.usuarioActivo.email || state.usuarioActivo.uid
+  }).catch((err) => console.warn('Error guardando jornada en Firebase:', err));
+}
+
+function guardarPedidoFirebase(pedido) {
+  if (!state.firebaseReady || !db || !pedido || !pedido.id || !state.usuarioActivo) return;
+  set(ref(db, `pedidos/${pedido.id}`), pedido).catch((err) => {
+    console.warn('Error guardando pedido en Firebase:', err);
+  });
+}
+
+function actualizarPedidoFirebase(pedidoId, cambios) {
+  if (!state.firebaseReady || !db || !pedidoId || !state.usuarioActivo) return;
+  update(ref(db, `pedidos/${pedidoId}`), cambios).catch((err) => {
+    console.warn('Error actualizando pedido en Firebase:', err);
+  });
+}
+
+function guardarCostoFirebase(costo) {
+  if (!state.firebaseReady || !db || !costo || !costo.id || !state.usuarioActivo) return;
+  set(ref(db, `costos/${costo.id}`), costo).catch((err) => {
+    console.warn('Error guardando costo en Firebase:', err);
+  });
+}
+
+function eliminarCostoFirebase(costId) {
+  if (!state.firebaseReady || !db || !costId || !state.usuarioActivo) return;
+  remove(ref(db, `costos/${costId}`)).catch((err) => {
+    console.warn('Error eliminando costo en Firebase:', err);
+  });
+}
+
+function resetearTodoFirebase() {
+  if (!state.firebaseReady || !db || !state.usuarioActivo) return;
+  set(ref(db, 'pedidos'), null).catch(() => {});
+  set(ref(db, 'costos'), null).catch(() => {});
+  set(jornadaRef, {
+    inventario: state.inventario,
+    costoBaseReferencia: state.costoBaseReferencia,
+    basesDomiciliarios: state.basesDomiciliarios,
+    jornadaIniciada: state.jornadaIniciada,
+    avisoVentaTotalMostrado: state.avisoVentaTotalMostrado,
+    secuenciaOrden: state.secuenciaOrden,
+    secuenciaCosto: state.secuenciaCosto,
     actualizadoEn: Date.now()
-  };
-
-  try {
-    await set(ref(db, `pedidos/${id}`), payload);
-    mostrarToast(`Pedido ${id} guardado.`, "success");
-    return true;
-  } catch (err) {
-    console.error("Error guardando pedido:", err);
-    mostrarToast("Error al guardar pedido. Revisa los datos.", "error");
-    return false;
-  }
+  }).catch(() => {});
 }
-
-async function actualizarEstadoPedido(pedidoId, nuevoEstado) {
-  if (!state.user || !pedidoId) return;
-  try {
-    await update(ref(db, `pedidos/${pedidoId}`), {
-      estado: String(nuevoEstado),
-      actualizadoPor: state.user.email,
-      actualizadoEn: Date.now()
-    });
-    mostrarToast(`Pedido ${pedidoId} → ${nuevoEstado}`, "success");
-  } catch (err) {
-    console.error("Error actualizando estado:", err);
-    mostrarToast("No se pudo actualizar el estado del pedido.", "error");
-  }
-}
-
-async function eliminarPedido(pedidoId) {
-  if (state.rol !== "admin") {
-    mostrarToast("Solo administración puede eliminar pedidos.", "warning");
-    return;
-  }
-  try {
-    await remove(ref(db, `pedidos/${pedidoId}`));
-    mostrarToast(`Pedido ${pedidoId} eliminado.`, "info");
-  } catch (err) {
-    console.error("Error eliminando pedido:", err);
-    mostrarToast("No se pudo eliminar el pedido.", "error");
-  }
-}
-
-async function guardarCosto(costoData) {
-  if (!state.user) {
-    mostrarToast("Debes iniciar sesión primero.", "warning");
-    return false;
-  }
-  if (state.rol !== "admin") {
-    mostrarToast("Solo administración puede registrar costos.", "warning");
-    return false;
-  }
-
-  const id = String(costoData.id || `COSTO-${Date.now()}`).trim();
-  const item = String(costoData.item || "").trim();
-  const valor = Math.max(0, Number(costoData.valor) || 0);
-
-  if (!item) {
-    mostrarToast("Escribe el nombre del costo.", "warning");
-    return false;
-  }
-
-  const payload = {
-    ...costoData,
-    id,
-    item,
-    valor,
-    registradoPor: state.user.email,
-    registradoEn: Date.now()
-  };
-
-  try {
-    await set(ref(db, `costos/${id}`), payload);
-    mostrarToast(`Costo "${item}" guardado.`, "success");
-    return true;
-  } catch (err) {
-    console.error("Error guardando costo:", err);
-    mostrarToast("Error al guardar costo.", "error");
-    return false;
-  }
-}
-
-async function guardarJornada(nuevaJornada) {
-  if (!state.user) return false;
-  if (state.rol !== "admin") {
-    mostrarToast("Solo administración puede modificar la jornada.", "warning");
-    return false;
-  }
-
-  try {
-    await set(ref(db, "jornada"), {
-      ...state.jornada,
-      ...nuevaJornada,
-      actualizadoPor: state.user.email,
-      actualizadoEn: Date.now()
-    });
-    mostrarToast("Jornada actualizada.", "success");
-    return true;
-  } catch (err) {
-    console.error("Error guardando jornada:", err);
-    mostrarToast("No se pudo guardar la jornada.", "error");
-    return false;
-  }
-}
-
-// =========================================================================
-// RENDERIZADO BASE (PEDIDOS, COSTOS Y BALANCE)
-// =========================================================================
-function renderizarPedidos() {
-  if (!el.ordersTableBody) return;
-  const lista = Object.values(state.pedidos || {});
-
-  if (lista.length === 0) {
-    el.ordersTableBody.innerHTML = `
-      <tr>
-        <td colspan="7" class="px-4 py-6 text-center text-sm opacity-75">
-          No hay pedidos registrados todavía.
-        </td>
-      </tr>
-    `;
-    return;
-  }
-
-  el.ordersTableBody.innerHTML = lista
-    .map((p) => {
-      const selectedClass = state.selectedOrderId === p.id ? "order-row--selected" : "";
-      const estadoSlug = String(p.estado || "pendiente").toLowerCase();
-      return `
-        <tr data-order-id="${p.id}" class="${selectedClass} border-b border-[#284715]/50 hover:bg-white/5 cursor-pointer">
-          <td class="px-3 py-2.5 font-mono text-xs font-bold">${p.id}</td>
-          <td class="px-3 py-2.5 font-semibold">${p.cliente || "-"}</td>
-          <td class="px-3 py-2.5 text-xs">${p.cerdo || 0}C · ${p.pollo || 0}P · ${p.mixto || 0}M (${p.totalPasteles || 0})</td>
-          <td class="px-3 py-2.5 table-dir-cell text-xs" title="${p.direccion || ""}">${p.direccion || "-"}</td>
-          <td class="px-3 py-2.5 font-bold">${formatoMoneda(p.valor)}</td>
-          <td class="px-3 py-2.5">
-            <span class="status-badge status-badge--${estadoSlug}">${p.estado || "Pendiente"}</span>
-          </td>
-          <td class="px-3 py-2.5 text-right">
-            <button type="button" data-action="cycle-status" data-id="${p.id}" class="candelaria-btn-secondary px-2.5 py-1 rounded-lg text-xs font-bold">
-              Cambiar estado
-            </button>
-          </td>
-        </tr>
-      `;
-    })
-    .join("");
-}
-
-function renderizarCostos() {
-  if (!el.costsTableBody) return;
-  const lista = Object.values(state.costos || {});
-
-  if (lista.length === 0) {
-    el.costsTableBody.innerHTML = `
-      <tr>
-        <td colspan="3" class="px-4 py-6 text-center text-sm opacity-75">
-          No hay costos registrados todavía.
-        </td>
-      </tr>
-    `;
-    return;
-  }
-
-  el.costsTableBody.innerHTML = lista
-    .map((c) => `
-      <tr class="border-b border-[#284715]/50">
-        <td class="px-3 py-2.5 font-semibold">${c.item || "-"}</td>
-        <td class="px-3 py-2.5 font-bold">${formatoMoneda(c.valor)}</td>
-        <td class="px-3 py-2.5 text-right text-xs opacity-75">${c.id}</td>
-      </tr>
-    `)
-    .join("");
-}
-
-function renderizarResumen() {
-  const pedidosArr = Object.values(state.pedidos || {}).filter(
-    (p) => String(p.estado || "").toLowerCase() !== "cancelado"
-  );
-  const costosArr = Object.values(state.costos || {});
-
-  const totalVentas = pedidosArr.reduce((acc, p) => acc + (Number(p.valor) || 0), 0);
-  const totalCostos = costosArr.reduce((acc, c) => acc + (Number(c.valor) || 0), 0);
-  const totalPastelesVendidos = pedidosArr.reduce(
-    (acc, p) => acc + (Number(p.totalPasteles) || 0),
-    0
-  );
-  const balanceNeto = totalVentas - totalCostos;
-
-  const setTexto = (id, texto) => {
-    const nodo = document.getElementById(id);
-    if (nodo) nodo.textContent = texto;
-  };
-
-  setTexto("kpiVentasTotal", formatoMoneda(totalVentas));
-  setTexto("kpiCostosTotal", formatoMoneda(totalCostos));
-  setTexto("kpiBalanceNeto", formatoMoneda(balanceNeto));
-  setTexto("kpiPastelesVendidos", String(totalPastelesVendidos));
-}
-
-// Cambio rápido de estado de pedido desde la tabla
-if (el.ordersTableBody) {
-  el.ordersTableBody.addEventListener("click", (e) => {
-    const fila = e.target.closest("tr[data-order-id]");
-    if (fila) {
-      state.selectedOrderId = fila.dataset.orderId;
-      renderizarPedidos();
-    }
-
-    const btnEstado = e.target.closest('[data-action="cycle-status"]');
-    if (btnEstado) {
-      e.stopPropagation();
-      const id = btnEstado.dataset.id;
-      const pedido = state.pedidos[id];
-      if (!pedido) return;
-
-      const orden = ["Pendiente", "Reparto", "Entregado"];
-      const idx = orden.indexOf(pedido.estado);
-      const siguiente = orden[(idx + 1) % orden.length];
-      actualizarEstadoPedido(id, siguiente);
-    }
-  });
-}
-
-// Exponer utilidades básicas por si necesitas llamarlas desde otros módulos
-window.CentralCandess = {
-  auth,
-  db,
-  state,
-  guardarPedido,
-  actualizarEstadoPedido,
-  eliminarPedido,
-  guardarCosto,
-  guardarJornada,
-  mostrarToast
-};
