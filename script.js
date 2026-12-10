@@ -6,6 +6,7 @@ const SABORES = ['pollo', 'cerdo', 'mixto'];
 const REPARTIDORES = ['Mateo', 'Rafael'];
 const LOW_STOCK_THRESHOLD = 5;
 const STORAGE_KEY = 'pasteles_sistema_historial_v1';
+const RUTA_CAMPANA = 'sounds/campana-de-box.mp3';
 
 const CREDENCIALES_USUARIOS = {
   admin: {
@@ -255,8 +256,19 @@ function tocarTimbre() {
   }
 }
 
-function hablar(texto) {
-  if (!state.audioHabilitado || !('speechSynthesis' in window)) return;
+function hablar(texto, onDone = null) {
+  if (!state.audioHabilitado || !('speechSynthesis' in window)) {
+    if (typeof onDone === 'function') onDone();
+    return;
+  }
+
+  let terminado = false;
+  const finalizar = () => {
+    if (terminado) return;
+    terminado = true;
+    if (typeof onDone === 'function') onDone();
+  };
+
   try {
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(texto);
@@ -269,10 +281,79 @@ function hablar(texto) {
     utterance.rate = 1.02;
     utterance.pitch = 1.0;
     utterance.volume = 1.0;
+    utterance.onend = finalizar;
+    utterance.onerror = finalizar;
+
+    const estimacionMs = Math.max(2200, texto.length * 75);
+    const respaldoTimer = setTimeout(finalizar, estimacionMs);
+    utterance.onend = () => {
+      clearTimeout(respaldoTimer);
+      finalizar();
+    };
+    utterance.onerror = () => {
+      clearTimeout(respaldoTimer);
+      finalizar();
+    };
+
     window.speechSynthesis.speak(utterance);
   } catch (e) {
     console.warn('Error en síntesis de voz:', e);
+    finalizar();
   }
+}
+
+function reproducirCampanaJornada(onDone) {
+  let completado = false;
+  const continuar = () => {
+    if (completado) return;
+    completado = true;
+    if (typeof onDone === 'function') onDone();
+  };
+
+  if (!state.audioHabilitado) {
+    continuar();
+    return;
+  }
+
+  try {
+    const audio = new Audio(RUTA_CAMPANA);
+    const timeoutId = setTimeout(() => {
+      tocarTimbre();
+      continuar();
+    }, 2500);
+
+    audio.addEventListener('ended', () => {
+      clearTimeout(timeoutId);
+      continuar();
+    });
+
+    audio.addEventListener('error', () => {
+      clearTimeout(timeoutId);
+      tocarTimbre();
+      setTimeout(continuar, 850);
+    });
+
+    const promesa = audio.play();
+    if (promesa && typeof promesa.catch === 'function') {
+      promesa.catch(() => {
+        clearTimeout(timeoutId);
+        tocarTimbre();
+        setTimeout(continuar, 850);
+      });
+    }
+  } catch (err) {
+    console.warn('Error reproduciendo campana de jornada:', err);
+    tocarTimbre();
+    setTimeout(continuar, 850);
+  }
+}
+
+function reproducirAperturaJornada() {
+  hablar('Encomienda tus obras al Señor, y tus propósitos se afianzarán.', () => {
+    reproducirCampanaJornada(() => {
+      hablar('Iniciamos la jornada de hoy.');
+    });
+  });
 }
 
 function anunciarPedidoEnVozAlta(pedido) {
@@ -323,12 +404,12 @@ function iniciarSesionUsuario() {
 
   if (state.usuarioActivo === 'admin' && !state.jornadaIniciada) {
     cambiarVista('balance');
-    dom.modalTitle.textContent = 'Apertura del Día (Admin)';
+    dom.modalTitle.textContent = 'Jornada del día';
     dom.modalSubtitle.textContent = 'Configura el inventario inicial, el costo de producción del día y la base en efectivo de cada domiciliario.';
     setModalVisible('invModal', true);
   } else {
     cambiarVista(configUser.vistaInicial);
-    mostrarToast(`✅ Bienvenido, ${configUser.nombre}`, 'success');
+    mostrarToast(`✅ Bienvenido a CentralCandess, ${configUser.nombre}`, 'success');
   }
 }
 
@@ -464,9 +545,8 @@ function guardarInventarioYActivar() {
   actualizarBarraInventario();
   actualizarTodasLasVistas();
 
-  tocarTimbre();
-  hablar('Jornada iniciada. Sistema de timbre y voz activado.');
-  mostrarToast('✅ Configuración del día guardada correctamente.', 'success');
+  reproducirAperturaJornada();
+  mostrarToast('✅ Jornada iniciada correctamente.', 'success');
 }
 
 function abrirAjusteInventario() {
@@ -474,7 +554,7 @@ function abrirAjusteInventario() {
     mostrarToast('🔒 Solo el usuario Admin puede modificar inventario, costos y bases.', 'warning');
     return;
   }
-  dom.modalTitle.textContent = 'Configuración del Día (Admin)';
+  dom.modalTitle.textContent = 'Jornada del día';
   dom.modalSubtitle.textContent = 'Actualiza el inventario disponible, costos de producción o base de domiciliarios.';
   dom.initPollo.value = state.inventario.pollo;
   dom.initCerdo.value = state.inventario.cerdo;
@@ -953,7 +1033,7 @@ function renderizarDomiciliario() {
             </a>
           </div>
 
-          <div class="pt-3 border-t border-[#34581d]/70 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+          <div class="pt-3 border-t border-[#2b4d16]/80 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
             <button type="button" data-action="request-return-queue" data-order-id="${p.id}" class="candelaria-btn-secondary hover:bg-red-950/70 hover:text-red-300 font-bold py-2.5 px-3.5 rounded-xl text-xs transition cursor-pointer">
               ↩️ Quitar y poner en cola
             </button>
@@ -1032,7 +1112,7 @@ function renderizarTablaSheets() {
     const compraClase = p.estadoCompra === 'Pagado' ? 'buy-badge--pagado' : 'buy-badge--debe';
 
     return `
-      <tr class="hover:bg-[#24471b]/45 transition">
+      <tr class="hover:bg-[#1c3b13]/55 transition">
         <td class="py-2.5 px-3 font-black text-[#e5c100]">${p.id}</td>
         <td class="py-2.5 px-3 text-[#d7decb]">${p.fecha}</td>
         <td class="py-2.5 px-3 font-bold text-white">${p.cliente}</td>
@@ -1148,7 +1228,7 @@ function renderizarBalance() {
 
   dom.balDriversGrid.innerHTML = m.cuadresDomi.map((d) => `
     <div class="candelaria-surface rounded-2xl p-5 space-y-3">
-      <div class="flex items-center justify-between border-b border-[#34581d]/70 pb-3">
+      <div class="flex items-center justify-between border-b border-[#2b4d16]/80 pb-3">
         <div class="flex items-center gap-2.5">
           <span class="text-2xl">${d.nombre === 'Mateo' ? '🧢' : '🪖'}</span>
           <div>
@@ -1174,7 +1254,7 @@ function renderizarBalance() {
           <span>Cobrado por Transferencia:</span>
           <span class="font-bold">${formatMoney(d.transferenciaCobrada)}</span>
         </div>
-        <div class="pt-2 border-t border-[#34581d]/70 flex justify-between items-center">
+        <div class="pt-2 border-t border-[#2b4d16]/80 flex justify-between items-center">
           <span class="font-extrabold text-[#f4f4e6]">💵 Total Efectivo a Entregar en Caja:</span>
           <span class="text-lg font-black text-[#a7e068]">${formatMoney(d.totalEfectivoEntregar)}</span>
         </div>
@@ -1250,7 +1330,7 @@ function exportarReporteExcel() {
     state.filtroHistorialModo === 'fecha' ? state.filtroHistorialFecha : obtenerFechaHoyISO()
   );
   const sufijo = state.filtroHistorialModo === 'todo' ? 'Historial_Completo' : `${fechaArchivo.dd}-${fechaArchivo.mm}-${fechaArchivo.yyyy}`;
-  XLSX.writeFile(libro, `Candelaria_Reporte_${sufijo}.xlsx`);
+  XLSX.writeFile(libro, `CentralCandess_Reporte_${sufijo}.xlsx`);
   mostrarToast('📥 Archivo Excel (.xlsx) descargado con Pedidos, Balance y Cuadres.', 'success');
 }
 
