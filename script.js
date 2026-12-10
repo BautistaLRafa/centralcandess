@@ -6,6 +6,8 @@ const SABORES = ['pollo', 'cerdo', 'mixto'];
 const REPARTIDORES = ['Mateo', 'Rafael'];
 const LOW_STOCK_THRESHOLD = 5;
 const STORAGE_KEY = 'pasteles_sistema_historial_v1';
+const VOICE_PREF_KEY = 'centralcandess_voz_seleccionada';
+const SIDEBAR_PREF_KEY = 'centralcandess_sidebar_colapsado';
 const RUTA_CAMPANA = 'sounds/campana-de-box.mp3';
 
 const CREDENCIALES_USUARIOS = {
@@ -57,6 +59,9 @@ const state = {
   pedidoPendienteDevolverId: null,
   filtroHistorialModo: 'hoy',
   filtroHistorialFecha: '',
+  sidebarColapsado: false,
+  mobileSidebarAbierto: false,
+  vozSeleccionadaURI: '',
   audioHabilitado: false,
   audioCtx: null,
   vocesDisponibles: []
@@ -139,15 +144,18 @@ function guardarHistorialLocal() {
 function cargarHistorialLocal() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return;
-    const saved = JSON.parse(raw);
-    if (saved.inventario) state.inventario = { ...state.inventario, ...saved.inventario };
-    if (typeof saved.costoProduccionDia === 'number') state.costoProduccionDia = saved.costoProduccionDia;
-    if (saved.basesDomiciliarios) state.basesDomiciliarios = { ...state.basesDomiciliarios, ...saved.basesDomiciliarios };
-    if (typeof saved.jornadaIniciada === 'boolean') state.jornadaIniciada = saved.jornadaIniciada;
-    if (typeof saved.avisoVentaTotalMostrado === 'boolean') state.avisoVentaTotalMostrado = saved.avisoVentaTotalMostrado;
-    if (Array.isArray(saved.pedidos)) state.pedidos = saved.pedidos;
-    if (typeof saved.secuenciaOrden === 'number') state.secuenciaOrden = saved.secuenciaOrden;
+    if (raw) {
+      const saved = JSON.parse(raw);
+      if (saved.inventario) state.inventario = { ...state.inventario, ...saved.inventario };
+      if (typeof saved.costoProduccionDia === 'number') state.costoProduccionDia = saved.costoProduccionDia;
+      if (saved.basesDomiciliarios) state.basesDomiciliarios = { ...state.basesDomiciliarios, ...saved.basesDomiciliarios };
+      if (typeof saved.jornadaIniciada === 'boolean') state.jornadaIniciada = saved.jornadaIniciada;
+      if (typeof saved.avisoVentaTotalMostrado === 'boolean') state.avisoVentaTotalMostrado = saved.avisoVentaTotalMostrado;
+      if (Array.isArray(saved.pedidos)) state.pedidos = saved.pedidos;
+      if (typeof saved.secuenciaOrden === 'number') state.secuenciaOrden = saved.secuenciaOrden;
+    }
+    state.vozSeleccionadaURI = localStorage.getItem(VOICE_PREF_KEY) || '';
+    state.sidebarColapsado = localStorage.getItem(SIDEBAR_PREF_KEY) === '1';
   } catch (err) {
     console.warn('No se pudo leer historial local:', err);
   }
@@ -167,7 +175,8 @@ function obtenerPedidosFiltrados() {
 
 function cacheDomElements() {
   const ids = [
-    'toastContainer', 'roleSelectModal', 'loginForm', 'loginUser', 'loginPass',
+    'toastContainer', 'sidebarBackdrop', 'appSidebar', 'sidebarLogoImg', 'btnToggleSidebar', 'voiceSelect',
+    'roleSelectModal', 'loginForm', 'loginUser', 'loginPass',
     'confirmLogoutRoleModal', 'confirmCurrentRoleLabel', 'soldOutModal', 'soldOutSummary',
     'btnSoldOutBanner', 'confirmDriverModal', 'confirmCurrentDriver', 'confirmReturnQueueModal',
     'confirmReturnOrderId', 'invModal', 'modalTitle', 'modalSubtitle', 'initPollo', 'initCerdo',
@@ -192,6 +201,54 @@ function cacheDomElements() {
 }
 
 // =========================================================================
+// MENÚ LATERAL EXPANDIBLE / CONTRAÍBLE + LOGO DE CONTRAÍDO
+// =========================================================================
+function sincronizarLogoSidebar() {
+  if (!dom.sidebarLogoImg) return;
+  const esEscritorioColapsado = window.innerWidth >= 1024 && state.sidebarColapsado;
+  const logoExpandido = dom.sidebarLogoImg.getAttribute('data-logo-expanded') || 'images/Logocande1.webp';
+  const logoContraido = dom.sidebarLogoImg.getAttribute('data-logo-collapsed') || 'images/Logocande3.webp';
+  const rutaObjetivo = esEscritorioColapsado ? logoContraido : logoExpandido;
+
+  if (dom.sidebarLogoImg.getAttribute('src') !== rutaObjetivo) {
+    dom.sidebarLogoImg.setAttribute('src', rutaObjetivo);
+  }
+}
+
+function aplicarEstadoSidebar() {
+  const shell = document.querySelector('.app-shell');
+  if (!shell) return;
+
+  shell.classList.toggle('is-sidebar-collapsed', state.sidebarColapsado);
+  shell.classList.toggle('is-mobile-sidebar-open', state.mobileSidebarAbierto);
+  if (dom.sidebarBackdrop) {
+    dom.sidebarBackdrop.classList.toggle('hidden', !state.mobileSidebarAbierto);
+  }
+  sincronizarLogoSidebar();
+}
+
+function alternarSidebar() {
+  if (window.innerWidth < 1024) {
+    state.mobileSidebarAbierto = !state.mobileSidebarAbierto;
+  } else {
+    state.sidebarColapsado = !state.sidebarColapsado;
+    try {
+      localStorage.setItem(SIDEBAR_PREF_KEY, state.sidebarColapsado ? '1' : '0');
+    } catch (err) {
+      console.warn('No se pudo guardar estado del menú lateral:', err);
+    }
+  }
+  aplicarEstadoSidebar();
+}
+
+function cerrarSidebarMovil() {
+  if (state.mobileSidebarAbierto) {
+    state.mobileSidebarAbierto = false;
+    aplicarEstadoSidebar();
+  }
+}
+
+// =========================================================================
 // NOTIFICACIONES TOAST
 // =========================================================================
 function mostrarToast(mensaje, tipo = 'info', duracion = 3500) {
@@ -211,10 +268,64 @@ function mostrarToast(mensaje, tipo = 'info', duracion = 3500) {
 // =========================================================================
 // MOTOR DE AUDIO Y SÍNTESIS DE VOZ
 // =========================================================================
+function obtenerVozElegida() {
+  if (!state.vocesDisponibles.length) return null;
+  if (state.vozSeleccionadaURI) {
+    const exacta = state.vocesDisponibles.find((v) => v.voiceURI === state.vozSeleccionadaURI || v.name === state.vozSeleccionadaURI);
+    if (exacta) return exacta;
+  }
+  return state.vocesDisponibles.find((v) => v.lang && v.lang.toLowerCase().startsWith('es')) || state.vocesDisponibles[0];
+}
+
+function poblarSelectorVoces() {
+  if (!dom.voiceSelect) return;
+
+  const ordenadas = [...state.vocesDisponibles].sort((a, b) => {
+    const aEs = a.lang && a.lang.toLowerCase().startsWith('es') ? 0 : 1;
+    const bEs = b.lang && b.lang.toLowerCase().startsWith('es') ? 0 : 1;
+    if (aEs !== bEs) return aEs - bEs;
+    return (a.name || '').localeCompare(b.name || '');
+  });
+
+  const opciones = ['<option value="">Voz automática (ES)</option>'];
+  ordenadas.forEach((voz) => {
+    const etiqueta = `${voz.name} (${voz.lang || 'es'})`;
+    const valor = voz.voiceURI || voz.name;
+    const seleccionada = valor === state.vozSeleccionadaURI ? 'selected' : '';
+    opciones.push(`<option value="${valor.replace(/"/g, '&quot;')}" ${seleccionada}>${etiqueta}</option>`);
+  });
+
+  dom.voiceSelect.innerHTML = opciones.join('');
+}
+
 function cargarVoces() {
   if ('speechSynthesis' in window) {
     state.vocesDisponibles = window.speechSynthesis.getVoices();
+    poblarSelectorVoces();
   }
+}
+
+function cambiarVozSeleccionada(valorURI) {
+  state.vozSeleccionadaURI = valorURI || '';
+  try {
+    localStorage.setItem(VOICE_PREF_KEY, state.vozSeleccionadaURI);
+  } catch (err) {
+    console.warn('No se pudo guardar la voz seleccionada:', err);
+  }
+  desbloquearAudio();
+  const voz = obtenerVozElegida();
+  const nombreVoz = voz ? voz.name : 'automática';
+  mostrarToast(`🔊 Voz cambiada a: ${nombreVoz}`, 'success', 2600);
+  hablar('Voz configurada para Candelaria Sabor y Sazón.');
+}
+
+function probarVozActual() {
+  desbloquearAudio();
+  const voz = obtenerVozElegida();
+  const mensaje = voz
+    ? `Probando voz ${voz.name}. Sistema de pedidos Candelaria.`
+    : 'Probando voz del sistema de pedidos Candelaria.';
+  hablar(mensaje);
 }
 
 function desbloquearAudio() {
@@ -275,14 +386,16 @@ function hablar(texto, onDone = null) {
     if (state.vocesDisponibles.length === 0) {
       state.vocesDisponibles = window.speechSynthesis.getVoices();
     }
-    const vozEs = state.vocesDisponibles.find((v) => v.lang && v.lang.toLowerCase().startsWith('es'));
-    if (vozEs) utterance.voice = vozEs;
-    utterance.lang = 'es-CO';
+    const vozElegida = obtenerVozElegida();
+    if (vozElegida) {
+      utterance.voice = vozElegida;
+      utterance.lang = vozElegida.lang || 'es-CO';
+    } else {
+      utterance.lang = 'es-CO';
+    }
     utterance.rate = 1.02;
     utterance.pitch = 1.0;
     utterance.volume = 1.0;
-    utterance.onend = finalizar;
-    utterance.onerror = finalizar;
 
     const estimacionMs = Math.max(2200, texto.length * 75);
     const respaldoTimer = setTimeout(finalizar, estimacionMs);
@@ -414,6 +527,7 @@ function iniciarSesionUsuario() {
 }
 
 function solicitarSalirRol() {
+  cerrarSidebarMovil();
   const nombreUsuario = state.usuarioActivo ? CREDENCIALES_USUARIOS[state.usuarioActivo].nombre : '';
   dom.confirmCurrentRoleLabel.textContent = nombreUsuario;
   setModalVisible('confirmLogoutRoleModal', true);
@@ -475,9 +589,9 @@ function verificarVentaTotal() {
     dom.btnSubmitOrder.disabled = agotado;
     dom.btnSubmitOrder.classList.toggle('opacity-50', agotado);
     dom.btnSubmitOrder.classList.toggle('cursor-not-allowed', agotado);
-    dom.btnSubmitOrder.textContent = agotado
-      ? '🛑 Inventario Agotado — No se pueden crear más pedidos'
-      : '✅ Guardar Pedido y Enviar a Cocina';
+    dom.btnSubmitOrder.innerHTML = agotado
+      ? '<i class="bi bi-slash-circle mr-1"></i> Inventario Agotado — No se pueden crear más pedidos'
+      : '<i class="bi bi-check-circle-fill mr-1"></i> Guardar Pedido y Enviar a Cocina';
   }
 
   if (!agotado) {
@@ -550,6 +664,7 @@ function guardarInventarioYActivar() {
 }
 
 function abrirAjusteInventario() {
+  cerrarSidebarMovil();
   if (state.usuarioActivo !== 'admin') {
     mostrarToast('🔒 Solo el usuario Admin puede modificar inventario, costos y bases.', 'warning');
     return;
@@ -596,15 +711,16 @@ function actualizarIndicadorEquilibrio() {
 function estilizarBotonNav(btn, vistaActiva) {
   const vistaBtn = btn.getAttribute('data-view');
   const esActiva = vistaBtn === vistaActiva;
+  const base = 'nav-btn w-full px-3 py-2.5 rounded-xl text-sm transition cursor-pointer flex items-center gap-2.5';
 
   if (esActiva) {
-    btn.className = 'nav-btn candelaria-btn-primary font-extrabold px-3 py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer flex items-center gap-1.5';
+    btn.className = `${base} candelaria-btn-primary font-extrabold`;
   } else if (vistaBtn === 'sheets') {
-    btn.className = 'nav-btn candelaria-btn-secondary text-[#a7e068] border-[#6f9b32]/40 font-bold px-3 py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer flex items-center gap-1.5';
+    btn.className = `${base} candelaria-btn-secondary text-[#a7e068] border-[#6f9b32]/40 font-bold`;
   } else if (vistaBtn === 'balance') {
-    btn.className = 'nav-btn candelaria-btn-secondary text-[#e5c100] border-[#e5c100]/35 font-bold px-3 py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer flex items-center gap-1.5';
+    btn.className = `${base} candelaria-btn-secondary text-[#e5c100] border-[#e5c100]/35 font-bold`;
   } else {
-    btn.className = 'nav-btn candelaria-btn-secondary font-bold px-3 py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer flex items-center gap-1.5';
+    btn.className = `${base} candelaria-btn-secondary font-bold`;
   }
 }
 
@@ -628,6 +744,7 @@ function cambiarVista(vista) {
     estilizarBotonNav(btn, vista);
   });
 
+  cerrarSidebarMovil();
   actualizarTodasLasVistas();
 }
 
@@ -843,10 +960,10 @@ function renderizarCocina() {
 
     <div class="flex flex-wrap items-center justify-center gap-3 w-full max-w-md">
       <button type="button" data-action="repeat-voice" class="candelaria-btn-secondary font-bold py-4 px-5 rounded-2xl text-base transition cursor-pointer">
-        🔊 Repetir Voz
+        <i class="bi bi-volume-up-fill mr-1"></i> Repetir Voz
       </button>
       <button type="button" data-action="mark-ready" data-order-id="${actual.id}" class="flex-1 bg-[#5b8c2a] hover:bg-[#6ba333] active:scale-[0.98] text-[#f4f4e6] font-black py-4 px-6 rounded-2xl text-lg transition shadow-lg cursor-pointer">
-        ✅ LISTO (Espacio)
+        <i class="bi bi-check-lg mr-1"></i> LISTO (Espacio)
       </button>
     </div>
     <p class="text-xs text-[#9cb08c] mt-3">Oprime la tecla <strong>Espacio</strong> o el botón verde para pasar al siguiente pedido</p>
@@ -1026,16 +1143,16 @@ function renderizarDomiciliario() {
 
           <div class="grid grid-cols-2 gap-2.5">
             <a href="tel:${telLimpio}" class="candelaria-btn-secondary font-bold py-2.5 px-3 rounded-xl text-sm text-center transition flex items-center justify-center gap-1.5">
-              <span>📞</span> <span>Llamar (${p.telefono})</span>
+              <i class="bi bi-telephone-fill"></i> <span>Llamar (${p.telefono})</span>
             </a>
             <a href="https://wa.me/${telWhatsApp}?text=${msgWa}" target="_blank" rel="noopener noreferrer" class="bg-[#4e7a27]/35 hover:bg-[#4e7a27]/50 border border-[#6f9b32]/60 text-[#dff5c7] font-bold py-2.5 px-3 rounded-xl text-sm text-center transition flex items-center justify-center gap-1.5">
-              <span>💬</span> <span>WhatsApp</span>
+              <i class="bi bi-whatsapp"></i> <span>WhatsApp</span>
             </a>
           </div>
 
           <div class="pt-3 border-t border-[#2b4d16]/80 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
             <button type="button" data-action="request-return-queue" data-order-id="${p.id}" class="candelaria-btn-secondary hover:bg-red-950/70 hover:text-red-300 font-bold py-2.5 px-3.5 rounded-xl text-xs transition cursor-pointer">
-              ↩️ Quitar y poner en cola
+              <i class="bi bi-arrow-counterclockwise mr-1"></i> Quitar y poner en cola
             </button>
 
             <div class="flex items-center gap-2">
@@ -1044,7 +1161,7 @@ function renderizarDomiciliario() {
                 <option value="Transferencia" ${p.medioPago === 'Transferencia' ? 'selected' : ''}>🏦 Transferencia</option>
               </select>
               <button type="button" data-action="mark-delivered" data-order-id="${p.id}" class="bg-[#5b8c2a] hover:bg-[#6ba333] text-[#f4f4e6] font-black py-2.5 px-4 rounded-xl text-sm transition cursor-pointer">
-                ✅ Entregado
+                <i class="bi bi-check-lg mr-1"></i> Entregado
               </button>
             </div>
           </div>
@@ -1076,7 +1193,7 @@ function renderizarDomiciliario() {
           </p>
         </div>
         <button type="button" data-action="take-order" data-order-id="${p.id}" class="candelaria-btn-primary font-black py-3 px-5 rounded-xl text-sm transition cursor-pointer shrink-0">
-          🛵 Tomar Pedido
+          <i class="bi bi-truck mr-1"></i> Tomar Pedido
         </button>
       </div>
     `).join('');
@@ -1356,6 +1473,22 @@ function registrarEventos() {
     registrarPedidoManual();
   });
 
+  if (dom.voiceSelect) {
+    dom.voiceSelect.addEventListener('change', (e) => cambiarVozSeleccionada(e.target.value));
+  }
+
+  if (dom.sidebarBackdrop) {
+    dom.sidebarBackdrop.addEventListener('click', cerrarSidebarMovil);
+  }
+
+  window.addEventListener('resize', () => {
+    sincronizarLogoSidebar();
+    if (window.innerWidth >= 1024 && state.mobileSidebarAbierto) {
+      state.mobileSidebarAbierto = false;
+      aplicarEstadoSidebar();
+    }
+  });
+
   document.querySelectorAll('.qty-input').forEach((input) => {
     input.addEventListener('input', recalcularTotalForm);
   });
@@ -1402,6 +1535,8 @@ function registrarEventos() {
     const orderId = actionBtn.getAttribute('data-order-id');
 
     switch (action) {
+      case 'toggle-sidebar': alternarSidebar(); break;
+      case 'preview-voice': probarVozActual(); break;
       case 'request-logout': solicitarSalirRol(); break;
       case 'cancel-logout': cerrarModalSalirRol(); break;
       case 'confirm-logout': confirmarSalirRol(); break;
@@ -1427,6 +1562,10 @@ function registrarEventos() {
 
   document.addEventListener('keydown', (e) => {
     if (e.code === 'Escape') {
+      if (state.mobileSidebarAbierto) {
+        cerrarSidebarMovil();
+        return;
+      }
       const soldOutVisible = !document.getElementById('soldOutModal').classList.contains('hidden');
       if (soldOutVisible) {
         cerrarAvisoVentaTotal();
@@ -1456,6 +1595,7 @@ function registrarEventos() {
 window.addEventListener('DOMContentLoaded', () => {
   cacheDomElements();
   cargarHistorialLocal();
+  aplicarEstadoSidebar();
   if ('speechSynthesis' in window) {
     cargarVoces();
     window.speechSynthesis.onvoiceschanged = cargarVoces;
