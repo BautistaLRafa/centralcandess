@@ -7,16 +7,7 @@ import {
   remove,
   onValue
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js";
-
-const firebaseConfig = {
-  apiKey: "AIzaSyCb_dVjrkLRA19IZPCVIE312v7uZSfQFi0",
-  authDomain: "centralcandessdb.firebaseapp.com",
-  databaseURL: "https://centralcandessdb-default-rtdb.firebaseio.com",
-  projectId: "centralcandessdb",
-  storageBucket: "centralcandessdb.firebasestorage.app",
-  messagingSenderId: "796163452470",
-  appId: "1:796163452470:web:6bee8bf40b40bba5437297"
-};
+import { firebaseConfig } from "./firebase-config.js";
 
 // =========================================================================
 // CONSTANTES Y ESTADO GLOBAL
@@ -110,7 +101,8 @@ let costosRef = null;
 // =========================================================================
 function inicializarFirebase() {
   try {
-    if (!firebaseConfig || !firebaseConfig.databaseURL) {
+    if (!firebaseConfig || !firebaseConfig.databaseURL || firebaseConfig.databaseURL.includes('TU_PROYECTO')) {
+      mostrarToast('⚠️ Configura firebase-config.js para sincronizar PC y teléfono en tiempo real.', 'warning', 5000);
       return;
     }
 
