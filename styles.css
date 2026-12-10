@@ -17,8 +17,6 @@
   body.candelaria-body {
     font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     background-color: var(--candelaria-bg-deep);
-    background-image: radial-gradient(circle at top right, rgba(78, 122, 39, 0.14), transparent 45%),
-                      radial-gradient(circle at bottom left, rgba(200, 138, 11, 0.08), transparent 45%);
     color: var(--candelaria-cream);
   }
 
@@ -44,6 +42,21 @@
     url('images/Ingredientes.webp');
   background-size: cover;
   background-position: center;
+  background-repeat: no-repeat;
+}
+
+/* Fondo de todo el main con la imagen Ingredientes opacada por degradado */
+.candelaria-main-bg {
+  background-image: linear-gradient(
+      155deg,
+      rgba(8, 18, 5, 0.91) 0%,
+      rgba(14, 30, 9, 0.88) 50%,
+      rgba(7, 16, 5, 0.94) 100%
+    ),
+    url('images/Ingredientes.webp');
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
   background-repeat: no-repeat;
 }
 
@@ -137,10 +150,10 @@
 @media (max-width: 1023px) {
   .candelaria-sidebar {
     position: fixed;
-    top: 3.6rem;
+    top: 4.1rem;
     bottom: 0;
     left: 0;
-    height: calc(100vh - 3.6rem);
+    height: calc(100vh - 4.1rem);
     transform: translateX(-100%);
   }
 
@@ -156,12 +169,13 @@
 }
 
 .candelaria-card {
-  background-color: var(--candelaria-card);
+  background-color: rgba(18, 38, 13, 0.94);
   border: 1px solid var(--candelaria-border);
+  backdrop-filter: blur(4px);
 }
 
 .candelaria-surface {
-  background-color: var(--candelaria-surface);
+  background-color: rgba(9, 21, 6, 0.92);
   border: 1px solid rgba(78, 122, 39, 0.35);
 }
 
@@ -275,7 +289,7 @@
 
 /* Escenario de cocina */
 .kitchen-stage {
-  background-color: var(--candelaria-card);
+  background-color: rgba(18, 38, 13, 0.95);
   transition: border-color 0.25s ease, box-shadow 0.25s ease;
 }
 
@@ -330,7 +344,13 @@
   color: rgb(252, 165, 165);
 }
 
-/* Ticket imprimible oculto en pantalla */
+/* Fila seleccionada en tabla */
+.order-row--selected {
+  background-color: rgba(229, 193, 0, 0.16) !important;
+  outline: 1px solid rgba(229, 193, 0, 0.55);
+}
+
+/* Ticket y reporte imprimible ocultos en pantalla */
 .ticket-print-area {
   display: none;
 }
@@ -371,6 +391,34 @@
     color: #000000;
     background: #ffffff;
     font-family: 'Inter', Arial, sans-serif;
+  }
+
+  .balance-print-card {
+    width: 100%;
+    max-width: 720px;
+    border: 2px solid #222222;
+    padding: 20px;
+    text-align: left;
+    color: #000000;
+    background: #ffffff;
+    font-family: 'Inter', Arial, sans-serif;
+  }
+
+  .balance-print-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 5px 0;
+    border-bottom: 1px dashed #cccccc;
+    font-size: 13px;
+  }
+
+  .balance-print-row--total {
+    font-weight: 900;
+    font-size: 15px;
+    border-top: 2px solid #000000;
+    border-bottom: 2px solid #000000;
+    margin-top: 4px;
+    padding: 8px 0;
   }
 
   .ticket-logo {
