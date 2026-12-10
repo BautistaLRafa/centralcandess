@@ -103,6 +103,38 @@
     </div>
   </div>
 
+  <!-- MODAL PARA CANCELAR PEDIDO CON OBSERVACIÓN -->
+  <div id="cancelOrderModal" class="no-print hidden fixed inset-0 bg-[#050d03]/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="candelaria-card rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+      <div class="text-center">
+        <i class="bi bi-x-octagon-fill text-4xl text-red-400 block mb-2"></i>
+        <h3 class="text-xl font-extrabold text-red-300">Cancelar Pedido <span id="cancelOrderIdLabel" class="text-white"></span></h3>
+        <p id="cancelOrderClientLabel" class="text-xs text-[#c4d0b8] mt-1"></p>
+      </div>
+
+      <div>
+        <label for="cancelOrderReason" class="block text-xs font-extrabold uppercase text-[#e5c100] mb-1.5">
+          Observación / Motivo de cancelación *
+        </label>
+        <textarea
+          id="cancelOrderReason"
+          rows="3"
+          placeholder="Ej: Cliente canceló por demora, dirección errada, sin respuesta..."
+          class="candelaria-input w-full rounded-xl px-3.5 py-2.5 text-sm focus:outline-none"
+        ></textarea>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3 pt-1">
+        <button type="button" data-action="close-cancel-order-modal" class="candelaria-btn-secondary font-bold py-2.5 px-4 rounded-xl text-sm transition cursor-pointer">
+          Volver
+        </button>
+        <button type="button" data-action="confirm-cancel-order" class="bg-red-600 hover:bg-red-500 text-white font-extrabold py-2.5 px-4 rounded-xl text-sm transition cursor-pointer">
+          Confirmar Cancelación
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL DE INVENTARIO AGOTADO / VENTA TOTAL (DESCARTABLE PARA VER BALANCE) -->
   <div id="soldOutModal" class="no-print hidden fixed inset-0 bg-[#050d03]/90 backdrop-blur-md z-50 flex items-center justify-center p-4">
     <div class="candelaria-card border-2 border-[#e5c100] rounded-3xl max-w-lg w-full p-8 sm:p-10 shadow-2xl text-center space-y-5">
@@ -410,7 +442,7 @@
           <div id="kitchenStage" class="kitchen-stage kitchen-stage--idle rounded-3xl p-6 sm:p-10 min-h-[380px] flex flex-col items-center justify-center text-center shadow-2xl"></div>
         </section>
 
-        <!-- VISTA 2: NUEVO PEDIDO -->
+        <!-- VISTA 2: NUEVO PEDIDO + LISTA RÁPIDA INFERIOR -->
         <section id="view-pedidos" class="app-view hidden space-y-6">
           <div class="candelaria-card rounded-3xl p-6 sm:p-8 shadow-xl">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#2b4d16]/80 pb-4 mb-6">
@@ -515,6 +547,19 @@
               </button>
             </form>
           </div>
+
+          <!-- RESUMEN DE PEDIDOS Y ESTADOS DEBAJO DEL FORMULARIO -->
+          <div class="candelaria-card rounded-3xl p-5 sm:p-6 shadow-xl space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#2b4d16]/80 pb-3">
+              <div>
+                <h3 class="text-lg sm:text-xl font-black text-[#e5c100]">Pedidos Registrados y Estados</h3>
+                <p class="text-xs text-[#c4d0b8]">Vista rápida del estado de cada orden. Para cancelar o buscar en detalle usa <strong>Historial / Sheets</strong>.</p>
+              </div>
+              <span id="pedidosQuickCount" class="candelaria-surface text-xs font-extrabold text-[#a7e068] px-3 py-1 rounded-full">0 pedidos</span>
+            </div>
+
+            <div id="pedidosQuickList" class="space-y-2.5"></div>
+          </div>
         </section>
 
         <!-- VISTA 3: DOMICILIARIO -->
@@ -585,7 +630,7 @@
                   <i class="bi bi-table"></i>
                   <span>Historial de Ventas &amp; Base de Datos (Sheets)</span>
                 </h2>
-                <p class="text-xs sm:text-sm text-[#c4d0b8]">Filtra por fecha o consulta el historial completo y exporta todo a Excel (.xlsx).</p>
+                <p class="text-xs sm:text-sm text-[#c4d0b8]">Busca por ID, cliente o teléfono, filtra por fecha, cancela con motivo y exporta a Excel (.xlsx).</p>
               </div>
 
               <div class="flex flex-wrap items-center gap-2">
@@ -607,6 +652,17 @@
               </div>
             </div>
 
+            <!-- BUSCADOR EN TIEMPO REAL -->
+            <div class="relative">
+              <i class="bi bi-search text-[#b8c4ab] absolute left-3.5 top-1/2 -translate-y-1/2 text-sm pointer-events-none"></i>
+              <input
+                type="search"
+                id="sheetsSearchInput"
+                placeholder="Buscar pedido por ID, nombre del cliente, teléfono, dirección, domiciliario o estado..."
+                class="candelaria-input w-full rounded-xl pl-10 pr-4 py-2.5 text-xs sm:text-sm font-semibold focus:outline-none"
+              />
+            </div>
+
             <div class="overflow-x-auto rounded-2xl border border-[#2b4d16]/80">
               <table class="w-full text-left border-collapse text-xs whitespace-nowrap">
                 <thead>
@@ -625,7 +681,8 @@
                     <th class="py-3 px-3">VALOR</th>
                     <th class="py-3 px-3">MEDIO DE PAGO</th>
                     <th class="py-3 px-3">ESTADO COMPRA</th>
-                    <th class="py-3 px-3">OBSERVACIÓN</th>
+                    <th class="py-3 px-3">OBSERVACIÓN / CANCELACIÓN</th>
+                    <th class="py-3 px-3 text-center">ACCIÓN</th>
                   </tr>
                 </thead>
                 <tbody id="sheetsTableBody" class="divide-y divide-[#1f3b10]/80 bg-[#0c1a08]/65"></tbody>
@@ -634,7 +691,7 @@
           </div>
         </section>
 
-        <!-- VISTA 5: BALANCE FINANCIERO Y CUADRE DE CAJA (SOLO ADMIN) -->
+        <!-- VISTA 5: BALANCE FINANCIERO, ESTADO DE RESULTADOS Y CUADRE DE CAJA (SOLO ADMIN) -->
         <section id="view-balance" class="app-view hidden space-y-6">
           <div class="candelaria-card border-[#e5c100]/35 rounded-3xl p-6 sm:p-8 shadow-xl space-y-6">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#2b4d16]/80 pb-5">
@@ -682,10 +739,23 @@
               </div>
             </div>
 
+            <!-- ESTADO DE RESULTADOS -->
+            <div class="candelaria-surface rounded-2xl p-5 sm:p-6 space-y-3 border border-[#6f9b32]/40">
+              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#2b4d16]/80 pb-3">
+                <h3 class="text-lg sm:text-xl font-black text-[#e5c100] flex items-center gap-2">
+                  <i class="bi bi-receipt-cutoff"></i>
+                  <span>Estado de Resultados</span>
+                </h3>
+                <span class="text-xs font-bold text-[#b8c4ab]">Pedidos válidos (excluye cancelados)</span>
+              </div>
+
+              <div id="estadoResultadosBody" class="space-y-2 text-sm"></div>
+            </div>
+
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div class="candelaria-surface border-[#6f9b32]/45 rounded-2xl p-4 flex items-center justify-between">
                 <div>
-                  <span class="text-xs font-bold text-[#b8c4ab] uppercase block">💵 Ventas en Efectivo</span>
+                  <span class="text-xs font-bold text-[#b8c4ab] uppercase block">💵 Ventas en Efectivo (Pagado)</span>
                   <span id="balTotalEfectivo" class="text-xl font-black text-[#a7e068]">$0</span>
                 </div>
                 <span class="text-2xl">💵</span>
@@ -693,7 +763,7 @@
 
               <div class="candelaria-surface border-sky-400/35 rounded-2xl p-4 flex items-center justify-between">
                 <div>
-                  <span class="text-xs font-bold text-[#b8c4ab] uppercase block">🏦 Ventas Transferencia</span>
+                  <span class="text-xs font-bold text-[#b8c4ab] uppercase block">🏦 Ventas Transferencia (Pagado)</span>
                   <span id="balTotalTransferencia" class="text-xl font-black text-sky-300">$0</span>
                 </div>
                 <span class="text-2xl">📲</span>
