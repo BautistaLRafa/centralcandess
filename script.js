@@ -21,7 +21,7 @@ const CREDENCIALES_USUARIOS = {
   admin: {
     clave: 'Candess',
     nombre: 'Admin',
-    vistasPermitidas: ['jornada', 'cocina', 'pedidos', 'costos', 'balance', 'domiciliario'],
+    vistasPermitidas: ['jornada', 'cocina', 'pedidos', 'costos', 'balance', 'domiciliario', 'cuadre-domi'],
     vistaInicial: 'balance'
   },
   operacion: {
@@ -33,7 +33,7 @@ const CREDENCIALES_USUARIOS = {
   domiciliario: {
     clave: 'Moto',
     nombre: 'Domicilio',
-    vistasPermitidas: ['domiciliario'],
+    vistasPermitidas: ['domiciliario', 'cuadre-domi'],
     vistaInicial: 'domiciliario'
   }
 };
@@ -58,6 +58,8 @@ const state = {
   pedidoEnPantallaId: null,
   ultimoPedidoAnunciadoId: null,
   pedidoSeleccionadoId: null,
+  pedidoPrioritarioDomiId: null,
+  pedidoSeleccionadoDomiId: null,
   pedidoPendienteEditarId: null,
   usuarioActivo: null,
   domiciliarioActivo: null,
@@ -80,7 +82,7 @@ const state = {
 const dom = {};
 
 // =========================================================================
-// UTILIDADES DE FORMATO, FECHA, HISTORIAL Y DOM
+// UTILIDADES DE FORMATO, RELOJ, FECHA, HISTORIAL Y DOM
 // =========================================================================
 function formatMoney(amount) {
   return `$${Math.round(Number(amount) || 0).toLocaleString('es-CO')}`;
@@ -111,6 +113,19 @@ function pedidosValidos(lista = state.pedidos) {
 function esVistaCocinaActiva() {
   const sec = document.getElementById('view-cocina');
   return Boolean(sec && !sec.classList.contains('hidden'));
+}
+
+function actualizarRelojBarraSuperior() {
+  const ahora = new Date();
+  const dd = String(ahora.getDate()).padStart(2, '0');
+  const mm = String(ahora.getMonth() + 1).padStart(2, '0');
+  const yyyy = String(ahora.getFullYear());
+  const hh = String(ahora.getHours()).padStart(2, '0');
+  const min = String(ahora.getMinutes()).padStart(2, '0');
+  const seg = String(ahora.getSeconds()).padStart(2, '0');
+
+  if (dom.headerDateDisplay) dom.headerDateDisplay.textContent = `${dd}/${mm}/${yyyy}`;
+  if (dom.headerTimeDisplay) dom.headerTimeDisplay.textContent = `${hh}:${min}:${seg}`;
 }
 
 function extraerPartesFecha(fechaISO = null) {
@@ -163,7 +178,8 @@ function guardarHistorialLocal() {
       pedidos: state.pedidos,
       costos: state.costos,
       secuenciaOrden: state.secuenciaOrden,
-      secuenciaCosto: state.secuenciaCosto
+      secuenciaCosto: state.secuenciaCosto,
+      pedidoPrioritarioDomiId: state.pedidoPrioritarioDomiId
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
   } catch (err) {
@@ -185,6 +201,7 @@ function cargarHistorialLocal() {
       if (Array.isArray(saved.costos)) state.costos = saved.costos;
       if (typeof saved.secuenciaOrden === 'number') state.secuenciaOrden = saved.secuenciaOrden;
       if (typeof saved.secuenciaCosto === 'number') state.secuenciaCosto = saved.secuenciaCosto;
+      if (typeof saved.pedidoPrioritarioDomiId === 'string') state.pedidoPrioritarioDomiId = saved.pedidoPrioritarioDomiId;
     }
     state.vozSeleccionadaURI = localStorage.getItem(VOICE_PREF_KEY) || '';
     const velGuardada = localStorage.getItem(VOICE_SPEED_KEY);
@@ -225,6 +242,7 @@ function obtenerCostoTotalOperativo(listaCostos = obtenerCostosFiltrados()) {
 function cacheDomElements() {
   const ids = [
     'toastContainer', 'sidebarBackdrop', 'appSidebar', 'sidebarToggleImg', 'btnToggleSidebar',
+    'headerDateDisplay', 'headerTimeDisplay',
     'voiceSelect', 'voiceSpeedSelect', 'ticketPrintArea',
     'roleSelectModal', 'loginForm', 'loginUser', 'loginPass',
     'confirmLogoutRoleModal', 'confirmCurrentRoleLabel',
@@ -252,9 +270,9 @@ function cacheDomElements() {
     'balEstadoUtilidad', 'balTotalGeneral', 'balTotalDomicilios', 'estadoResultadosBody',
     'balTotalEfectivo', 'balTotalTransferencia', 'balTotalDebe', 'balDriversGrid',
     'driverLogin', 'driverPanel', 'driverNameTitle', 'badgeMateo', 'badgeRafael',
-    'tabDomiReparto', 'tabDomiDisponibles', 'tabDomiCuadre', 'countMisRepartos', 'countDisponiblesReparto',
-    'driverSubViewReparto', 'driverActiveOrdersList', 'driverSubViewDisponibles',
-    'driverAvailableOrdersList', 'driverSubViewCuadre', 'driverCashSummaryCard'
+    'tabDomiReparto', 'tabDomiDisponibles', 'countMisRepartos', 'countDisponiblesReparto',
+    'driverSubViewReparto', 'driverPriorityOrderBox', 'driverSelectedAssignedBox', 'driverActiveOrdersList',
+    'driverSubViewDisponibles', 'driverAvailableOrdersList', 'driverCashSummaryCard'
   ];
 
   ids.forEach((id) => {
@@ -328,7 +346,7 @@ function mostrarToast(mensaje, tipo = 'info', duracion = 3500) {
 }
 
 // =========================================================================
-// MOTOR DE AUDIO Y SÍNTESIS DE VOZ (SOLO ESPAÑOL + SECUENCIA EXACTA)
+// MOTOR DE AUDIO Y SÍNTESIS DE VOZ (SOLO ESPAÑOL + ORDEN EN VENTA TOTAL)
 // =========================================================================
 function obtenerVocesEspanol() {
   return state.vocesDisponibles.filter((v) => v.lang && v.lang.toLowerCase().startsWith('es'));
@@ -470,7 +488,6 @@ function hablar(texto, onDone = null) {
     utterance.pitch = 1.0;
     utterance.volume = 1.0;
 
-    // Respaldo amplio calculado según duración real del texto para no cortar la voz antes de tiempo
     const estimacionMs = Math.max(3500, ((texto.length * 95) / vel.rate) + 1200);
     const respaldoTimer = setTimeout(finalizar, estimacionMs);
 
@@ -536,7 +553,6 @@ function reproducirCampanaJornada(onDone) {
   }
 }
 
-// 1) Habla la frase -> 2) Al terminar la voz, reproduce el MP3 -> 3) Confirma inicio de jornada
 function reproducirAperturaJornada() {
   hablar('Encomienda tus obras al Señor, y tus propósitos se afianzarán.', () => {
     reproducirCampanaJornada(() => {
@@ -545,17 +561,27 @@ function reproducirAperturaJornada() {
   });
 }
 
-function anunciarPedidoEnVozAlta(pedido) {
-  if (!esVistaCocinaActiva()) return;
-  tocarTimbre();
+function construirTextoAnuncioPedido(pedido) {
   const items = [];
   if (pedido.pollo > 0) items.push(`${pedido.pollo} ${pedido.pollo === 1 ? 'pastel de pollo' : 'pasteles de pollo'}`);
   if (pedido.cerdo > 0) items.push(`${pedido.cerdo} ${pedido.cerdo === 1 ? 'pastel de cerdo' : 'pasteles de cerdo'}`);
   if (pedido.mixto > 0) items.push(`${pedido.mixto} ${pedido.mixto === 1 ? 'pastel mixto' : 'pasteles mixtos'}`);
+  return `Atención cocina. Pedido para ${pedido.cliente}. Lleva: ${items.join(', ')}.`;
+}
 
-  const texto = `Atención cocina. Pedido para ${pedido.cliente}. Lleva: ${items.join(', ')}.`;
+function anunciarPedidoEnVozAlta(pedido, alTerminar = null) {
+  if (!esVistaCocinaActiva()) {
+    if (typeof alTerminar === 'function') alTerminar();
+    return;
+  }
+  tocarTimbre();
+  const texto = construirTextoAnuncioPedido(pedido);
   setTimeout(() => {
-    if (esVistaCocinaActiva()) hablar(texto);
+    if (!esVistaCocinaActiva()) {
+      if (typeof alTerminar === 'function') alTerminar();
+      return;
+    }
+    hablar(texto, alTerminar);
   }, 450);
 }
 
@@ -709,7 +735,7 @@ function iniciarSesionUsuario() {
   if (dom.btnAdminAjustar) dom.btnAdminAjustar.classList.toggle('hidden', !configUser.vistasPermitidas.includes('jornada'));
   if (dom.btnAdminReiniciar) dom.btnAdminReiniciar.classList.toggle('hidden', !esAdmin);
 
-  document.querySelectorAll('.nav-btn').forEach((btn) => {
+  document.querySelectorAll('#mainNav .nav-btn').forEach((btn) => {
     const vistaBtn = btn.getAttribute('data-view');
     btn.classList.toggle('hidden', !configUser.vistasPermitidas.includes(vistaBtn));
   });
@@ -739,6 +765,7 @@ function confirmarSalirRol() {
   cerrarModalSalirRol();
   state.usuarioActivo = null;
   state.domiciliarioActivo = null;
+  state.pedidoSeleccionadoDomiId = null;
   dom.driverPanel.classList.add('hidden');
   dom.driverLogin.classList.remove('hidden');
   setModalVisible('roleSelectModal', true);
@@ -774,6 +801,8 @@ function confirmarReinicioSistema() {
   state.pedidoEnPantallaId = null;
   state.ultimoPedidoAnunciadoId = null;
   state.pedidoSeleccionadoId = null;
+  state.pedidoPrioritarioDomiId = null;
+  state.pedidoSeleccionadoDomiId = null;
   state.domiciliarioActivo = null;
   state.busquedaHistorial = '';
   if (dom.sheetsSearchInput) dom.sheetsSearchInput.value = '';
@@ -821,7 +850,18 @@ function poblarResumenVentaTotal() {
   }
 }
 
-function verificarVentaTotal() {
+function mostrarAvisoVentaTotalAhora() {
+  poblarResumenVentaTotal();
+  state.avisoVentaTotalMostrado = true;
+  guardarHistorialLocal();
+  setModalVisible('soldOutModal', true);
+  tocarTimbre();
+  setTimeout(() => {
+    hablar('Venta total, la gloria es para Dios. Ya puedes cerrar el aviso y revisar el balance.');
+  }, 450);
+}
+
+function verificarVentaTotal(esperarAnuncioPedido = false) {
   const agotado = inventarioAgotado();
   if (dom.btnSoldOutBanner) {
     dom.btnSoldOutBanner.classList.toggle('hidden', !agotado);
@@ -842,12 +882,8 @@ function verificarVentaTotal() {
 
   poblarResumenVentaTotal();
 
-  if (!state.avisoVentaTotalMostrado) {
-    state.avisoVentaTotalMostrado = true;
-    guardarHistorialLocal();
-    setModalVisible('soldOutModal', true);
-    tocarTimbre();
-    hablar('Venta total, la gloria es para Dios. Ya puedes cerrar el aviso y revisar el balance.');
+  if (!state.avisoVentaTotalMostrado && !esperarAnuncioPedido) {
+    mostrarAvisoVentaTotalAhora();
   }
 }
 
@@ -971,7 +1007,7 @@ function estilizarBotonNav(btn, vistaActiva) {
     btn.className = `${base} candelaria-btn-primary font-extrabold`;
   } else if (vistaBtn === 'costos') {
     btn.className = `${base} candelaria-btn-secondary text-[#a7e068] border-[#6f9b32]/40 font-bold`;
-  } else if (vistaBtn === 'balance') {
+  } else if (vistaBtn === 'balance' || vistaBtn === 'cuadre-domi') {
     btn.className = `${base} candelaria-btn-secondary text-[#e5c100] border-[#e5c100]/35 font-bold`;
   } else {
     btn.className = `${base} candelaria-btn-secondary font-bold`;
@@ -1069,6 +1105,7 @@ function validarYCrearPedido(datos) {
 
   const domicilioValor = datos.domicilio || 0;
   const fechaInfo = extraerPartesFecha(datos.fechaISO || obtenerFechaHoyISO());
+  const quedaAgotadoConEstePedido = inventarioAgotado();
 
   const nuevoPedido = {
     id: generarIdPedido(fechaInfo.iso),
@@ -1095,7 +1132,25 @@ function validarYCrearPedido(datos) {
   state.pedidos.push(nuevoPedido);
   guardarHistorialLocal();
   actualizarTodasLasVistas();
-  verificarVentaTotal();
+
+  // Si se cumple la venta total con este pedido: primero anuncia el pedido y luego el aviso de venta total
+  if (quedaAgotadoConEstePedido && !state.avisoVentaTotalMostrado) {
+    state.avisoVentaTotalMostrado = true;
+    poblarResumenVentaTotal();
+    if (esVistaCocinaActiva() && state.pedidoEnPantallaId === nuevoPedido.id) {
+      state.ultimoPedidoAnunciadoId = nuevoPedido.id;
+      anunciarPedidoEnVozAlta(nuevoPedido, () => {
+        mostrarAvisoVentaTotalAhora();
+      });
+    } else {
+      hablar(construirTextoAnuncioPedido(nuevoPedido), () => {
+        mostrarAvisoVentaTotalAhora();
+      });
+    }
+  } else {
+    verificarVentaTotal();
+  }
+
   return nuevoPedido;
 }
 
@@ -1190,6 +1245,7 @@ function renderizarDetallePedidoSeleccionado() {
       <div class="space-y-1">
         <div class="flex flex-wrap items-center gap-2">
           <span class="candelaria-btn-primary text-xs font-black px-2.5 py-0.5 rounded-md">SELECCIONADO #${escapeHtml(pedido.id)}</span>
+          <span class="text-xs font-bold text-[#c4d0b8]">📅 ${escapeHtml(pedido.fecha)}</span>
           <span class="status-badge ${obtenerClaseEstadoPedido(pedido.estado)}">${escapeHtml(pedido.estado)}</span>
           <span class="status-badge ${pedido.estadoCompra === 'Pagado' ? 'buy-badge--pagado' : 'buy-badge--debe'}">${escapeHtml(pedido.estadoCompra)} (${escapeHtml(pedido.medioPago)})</span>
         </div>
@@ -1347,6 +1403,8 @@ function confirmarCancelacionPedido() {
     pedido.listoEnCocina = false;
     pedido.domi = '';
     pedido.motivoCancelacion = motivo;
+    if (state.pedidoPrioritarioDomiId === pedido.id) state.pedidoPrioritarioDomiId = null;
+    if (state.pedidoSeleccionadoDomiId === pedido.id) state.pedidoSeleccionadoDomiId = null;
 
     SABORES.forEach((sabor) => {
       state.inventario[sabor] += nonNegInt(pedido[sabor]);
@@ -1443,7 +1501,8 @@ function renderizarCocina() {
   `;
 
   state.pedidoEnPantallaId = actual.id;
-  if (esVistaCocinaActiva() && state.ultimoPedidoAnunciadoId !== actual.id) {
+  const esVentaTotalPendientePorAnunciar = inventarioAgotado() && state.avisoVentaTotalMostrado && !(document.getElementById('soldOutModal') && !document.getElementById('soldOutModal').classList.contains('hidden'));
+  if (esVistaCocinaActiva() && state.ultimoPedidoAnunciadoId !== actual.id && !esVentaTotalPendientePorAnunciar) {
     state.ultimoPedidoAnunciadoId = actual.id;
     anunciarPedidoEnVozAlta(actual);
   }
@@ -1463,7 +1522,7 @@ function marcarPedidoListo(id) {
 }
 
 // =========================================================================
-// TABLA UNIFICADA DE PEDIDOS (SELECCIÓN POR FILA + BUSCADOR EN TIEMPO REAL)
+// TABLA COMPACTA DE PEDIDOS (EN RUTA PRIMERO + DIRECCIÓN FIJA + DETALLE AL CLIC)
 // =========================================================================
 function renderizarTablaSheets() {
   if (!dom.sheetsTableBody) return;
@@ -1471,21 +1530,26 @@ function renderizarTablaSheets() {
   dom.historyFilterDate.classList.toggle('hidden', state.filtroHistorialModo !== 'fecha');
   const termino = (state.busquedaHistorial || '').trim().toLowerCase();
 
-  const pedidosVisibles = obtenerPedidosFiltrados().filter((p) => {
-    if (!termino) return true;
-    const textoBuscable = [
-      p.id, p.fecha, p.cliente, p.domi, p.direccion, p.telefono,
-      p.estado, p.medioPago, p.estadoCompra, p.obs, p.motivoCancelacion
-    ].join(' ').toLowerCase();
-    return textoBuscable.includes(termino);
-  });
+  const pedidosVisibles = obtenerPedidosFiltrados()
+    .filter((p) => {
+      if (!termino) return true;
+      const textoBuscable = [
+        p.id, p.fecha, p.cliente, p.domi, p.direccion, p.telefono,
+        p.estado, p.medioPago, p.estadoCompra, p.obs, p.motivoCancelacion
+      ].join(' ').toLowerCase();
+      return textoBuscable.includes(termino);
+    })
+    .sort((a, b) => {
+      const peso = (pedido) => (pedido.estado === 'En reparto' ? 0 : 1);
+      return peso(a) - peso(b);
+    });
 
   renderizarDetallePedidoSeleccionado();
 
   if (pedidosVisibles.length === 0) {
     dom.sheetsTableBody.innerHTML = `
       <tr>
-        <td colspan="15" class="py-8 text-center text-[#b8c4ab] font-semibold">
+        <td colspan="10" class="py-8 text-center text-[#b8c4ab] font-semibold">
           No hay registros que coincidan con el filtro o la búsqueda.
         </td>
       </tr>
@@ -1495,27 +1559,21 @@ function renderizarTablaSheets() {
 
   dom.sheetsTableBody.innerHTML = pedidosVisibles.map((p) => {
     const estadoClase = obtenerClaseEstadoPedido(p.estado);
-    const compraClase = p.estadoCompra === 'Pagado' ? 'buy-badge--pagado' : 'buy-badge--debe';
     const esSeleccionado = state.pedidoSeleccionadoId === p.id;
-    const textoObs = p.estado === 'Cancelado' ? `Cancelado: ${p.motivoCancelacion || '-'}` : (p.obs || '-');
+    const esEnReparto = p.estado === 'En reparto';
 
     return `
-      <tr data-select-order-id="${p.id}" class="cursor-pointer hover:bg-[#1c3b13]/65 transition ${esSeleccionado ? 'order-row--selected' : ''} ${p.estado === 'Cancelado' ? 'opacity-70' : ''}">
+      <tr data-select-order-id="${p.id}" class="cursor-pointer hover:bg-[#1c3b13]/65 transition ${esSeleccionado ? 'order-row--selected' : ''} ${esEnReparto ? 'bg-[#e5c100]/10' : ''} ${p.estado === 'Cancelado' ? 'opacity-70' : ''}">
         <td class="py-2.5 px-3 font-black text-[#e5c100]">${escapeHtml(p.id)}</td>
-        <td class="py-2.5 px-3 text-[#d7decb]">${escapeHtml(p.fecha)}</td>
         <td class="py-2.5 px-3 font-bold text-white">${escapeHtml(p.cliente)}</td>
         <td class="py-2.5 px-3 font-bold text-[#fde047]">${escapeHtml(p.domi || '-')}</td>
         <td class="py-2.5 px-3 text-center font-bold">${p.cerdo}</td>
         <td class="py-2.5 px-3 text-center font-bold">${p.pollo}</td>
         <td class="py-2.5 px-3 text-center font-bold">${p.mixto}</td>
         <td class="py-2.5 px-3 text-center font-black text-[#e5c100]">${p.totalPasteles}</td>
-        <td class="py-2.5 px-3 text-[#d7decb]">${escapeHtml(p.direccion)}</td>
-        <td class="py-2.5 px-3 text-[#d7decb]">${escapeHtml(p.telefono)}</td>
+        <td class="py-2.5 px-3 text-[#d7decb] table-dir-cell" title="${escapeHtml(p.direccion)}">${escapeHtml(p.direccion)}</td>
         <td class="py-2.5 px-3"><span class="status-badge ${estadoClase}">${escapeHtml(p.estado)}</span></td>
         <td class="py-2.5 px-3 font-black text-[#a7e068]">${formatMoney(p.valor)}</td>
-        <td class="py-2.5 px-3 font-semibold text-[#f4f4e6]">${escapeHtml(p.medioPago)}</td>
-        <td class="py-2.5 px-3"><span class="status-badge ${compraClase}">${escapeHtml(p.estadoCompra)}</span></td>
-        <td class="py-2.5 px-3 ${p.estado === 'Cancelado' ? 'text-red-300 font-semibold' : 'text-[#b8c4ab]'}">${escapeHtml(textoObs)}</td>
       </tr>
     `;
   }).join('');
@@ -1789,8 +1847,110 @@ function renderizarBalance() {
 }
 
 // =========================================================================
-// VISTA 5: DOMICILIARIO (MIS PEDIDOS + DISPONIBLES + CUADRE DE CAJA)
+// VISTA 5 Y 6: DOMICILIARIO (PRIORIDAD EN RUTA + LISTA COMPACTA + CUADRE)
 // =========================================================================
+function obtenerPedidoPrioritarioDomi(misPedidos) {
+  if (!misPedidos.length) return null;
+  if (state.pedidoPrioritarioDomiId) {
+    const encontrado = misPedidos.find((p) => p.id === state.pedidoPrioritarioDomiId);
+    if (encontrado) return encontrado;
+  }
+  state.pedidoPrioritarioDomiId = misPedidos[0].id;
+  return misPedidos[0];
+}
+
+function seleccionarPedidoEnListaDomi(id) {
+  state.pedidoSeleccionadoDomiId = state.pedidoSeleccionadoDomiId === id ? null : id;
+  renderizarDomiciliario();
+}
+
+function marcarPedidoComoEnRutaActual(id) {
+  const pedido = state.pedidos.find((p) => p.id === id && p.estado === 'En reparto');
+  if (!pedido) return;
+  state.pedidoPrioritarioDomiId = pedido.id;
+  state.pedidoSeleccionadoDomiId = pedido.id;
+  guardarHistorialLocal();
+  mostrarToast(`🛵 Pedido ${pedido.id} (${pedido.cliente}) marcado como el próximo a entregar.`, 'success', 2500);
+  renderizarDomiciliario();
+}
+
+function renderizarTarjetaCompletaPedidoDomi(p, esPrioritario = false) {
+  const telLimpio = p.telefono.replace(/\D/g, '');
+  const telWhatsApp = telLimpio.startsWith('57') ? telLimpio : `57${telLimpio}`;
+  const msgWa = encodeURIComponent(`Hola ${p.cliente}, soy ${state.domiciliarioActivo} de Candelaria Sabor y Sazón. Voy en camino con tu pedido #${p.id} hacia ${p.direccion}.`);
+  const esYaPrioritario = state.pedidoPrioritarioDomiId === p.id;
+
+  return `
+    <div class="candelaria-card border-2 ${esPrioritario ? 'border-[#e5c100] shadow-2xl' : 'border-[#6f9b32]/70 shadow-lg'} rounded-2xl p-5 space-y-4">
+      <div class="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="candelaria-btn-primary text-xs font-black px-2.5 py-0.5 rounded-md">#${escapeHtml(p.id)}</span>
+            ${esPrioritario
+              ? `<span class="bg-[#e5c100]/20 text-[#e5c100] border border-[#e5c100]/50 text-xs font-black px-2.5 py-0.5 rounded-full">🛵 EN RUTA AHORA</span>`
+              : `<span class="candelaria-btn-secondary text-xs font-bold px-2.5 py-0.5 rounded-full">Detalle seleccionado</span>`
+            }
+          </div>
+          <h3 class="text-xl font-black text-white mt-1.5">${escapeHtml(p.cliente)}</h3>
+          <p class="text-sm text-[#d7decb]">📍 ${escapeHtml(p.direccion)}</p>
+        </div>
+        <div class="text-right">
+          <span class="text-xs text-[#b8c4ab] block">Valor Pedido</span>
+          <span class="text-2xl font-black text-[#a7e068]">${formatMoney(p.valor)}</span>
+          <span class="text-xs font-bold block ${p.estadoCompra === 'Pagado' ? 'text-[#a7e068]' : 'text-[#e5c100]'}">${escapeHtml(p.estadoCompra)}</span>
+        </div>
+      </div>
+
+      <div class="candelaria-surface rounded-xl p-3 text-sm flex flex-wrap gap-3 font-bold text-[#f4f4e6]">
+        ${p.pollo > 0 ? `<span>🐔 ${p.pollo} Pollo</span>` : ''}
+        ${p.cerdo > 0 ? `<span>🐷 ${p.cerdo} Cerdo</span>` : ''}
+        ${p.mixto > 0 ? `<span>🍖🍗 ${p.mixto} Mixto</span>` : ''}
+        ${p.domicilioValor > 0 ? `<span class="text-[#b8c4ab]">(Domi: ${formatMoney(p.domicilioValor)})</span>` : ''}
+      </div>
+
+      ${p.obs ? `<p class="text-xs bg-[#e5c100]/15 border border-[#e5c100]/40 text-[#fef08a] px-3 py-2 rounded-lg">⚠️ ${escapeHtml(p.obs)}</p>` : ''}
+
+      <div class="grid grid-cols-2 gap-2.5">
+        <a href="tel:${telLimpio}" class="candelaria-btn-secondary font-bold py-2.5 px-3 rounded-xl text-sm text-center transition flex items-center justify-center gap-1.5">
+          <i class="bi bi-telephone-fill"></i> <span>Llamar (${escapeHtml(p.telefono)})</span>
+        </a>
+        <a href="https://wa.me/${telWhatsApp}?text=${msgWa}" target="_blank" rel="noopener noreferrer" class="bg-[#4e7a27]/35 hover:bg-[#4e7a27]/50 border border-[#6f9b32]/60 text-[#dff5c7] font-bold py-2.5 px-3 rounded-xl text-sm text-center transition flex items-center justify-center gap-1.5">
+          <i class="bi bi-whatsapp"></i> <span>WhatsApp</span>
+        </a>
+      </div>
+
+      <div class="pt-3 border-t border-[#2b4d16]/80 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          ${!esYaPrioritario ? `
+            <button type="button" data-action="set-priority-domi" data-order-id="${p.id}" class="candelaria-btn-primary font-extrabold py-2.5 px-3.5 rounded-xl text-xs transition cursor-pointer">
+              <i class="bi bi-geo-alt-fill mr-1"></i> Ir a entregar este pedido
+            </button>
+          ` : ''}
+          <button type="button" data-action="request-return-queue" data-order-id="${p.id}" class="candelaria-btn-secondary hover:bg-red-950/70 hover:text-red-300 font-bold py-2.5 px-3.5 rounded-xl text-xs transition cursor-pointer">
+            <i class="bi bi-arrow-counterclockwise mr-1"></i> Quitar y poner en cola
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="pagoDomi-${p.id}" aria-label="Medio de pago al entregar" class="candelaria-input rounded-xl px-3 py-2.5 text-sm font-bold focus:outline-none">
+            <option value="Efectivo" ${p.medioPago === 'Efectivo' ? 'selected' : ''}>💵 Efectivo</option>
+            <option value="Transferencia" ${p.medioPago === 'Transferencia' ? 'selected' : ''}>🏦 Transferencia</option>
+          </select>
+
+          <select id="estadoCompraDomi-${p.id}" aria-label="Estado de pago al entregar" class="candelaria-input rounded-xl px-3 py-2.5 text-sm font-bold focus:outline-none">
+            <option value="Pagado" ${p.estadoCompra === 'Pagado' ? 'selected' : ''}>✅ Pagado</option>
+            <option value="Debe" ${p.estadoCompra === 'Debe' ? 'selected' : ''}>⏳ Debe</option>
+          </select>
+
+          <button type="button" data-action="mark-delivered" data-order-id="${p.id}" class="bg-[#5b8c2a] hover:bg-[#6ba333] text-[#f4f4e6] font-black py-2.5 px-4 rounded-xl text-sm transition cursor-pointer">
+            <i class="bi bi-check-lg mr-1"></i> Entregado
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function seleccionarDomiciliario(nombre) {
   state.domiciliarioActivo = nombre;
   dom.driverLogin.classList.add('hidden');
@@ -1805,13 +1965,9 @@ function cambiarSubVistaDomi(subvista) {
   state.subVistaDomiActual = subvista;
   const esReparto = subvista === 'reparto';
   const esDisponibles = subvista === 'disponibles';
-  const esCuadre = subvista === 'cuadre';
 
   dom.driverSubViewReparto.classList.toggle('hidden', !esReparto);
   dom.driverSubViewDisponibles.classList.toggle('hidden', !esDisponibles);
-  if (dom.driverSubViewCuadre) {
-    dom.driverSubViewCuadre.classList.toggle('hidden', !esCuadre);
-  }
 
   dom.tabDomiReparto.className = esReparto
     ? 'bg-[#5b8c2a] text-[#f4f4e6] font-extrabold py-3 px-4 rounded-xl text-sm transition cursor-pointer flex items-center justify-center gap-2 shadow'
@@ -1820,12 +1976,6 @@ function cambiarSubVistaDomi(subvista) {
   dom.tabDomiDisponibles.className = esDisponibles
     ? 'candelaria-btn-primary font-extrabold py-3 px-4 rounded-xl text-sm transition cursor-pointer flex items-center justify-center gap-2 shadow'
     : 'candelaria-btn-secondary font-bold py-3 px-4 rounded-xl text-sm transition cursor-pointer flex items-center justify-center gap-2';
-
-  if (dom.tabDomiCuadre) {
-    dom.tabDomiCuadre.className = esCuadre
-      ? 'candelaria-btn-primary font-extrabold py-3 px-4 rounded-xl text-sm transition cursor-pointer flex items-center justify-center gap-2 shadow'
-      : 'candelaria-btn-secondary font-bold py-3 px-4 rounded-xl text-sm transition cursor-pointer flex items-center justify-center gap-2';
-  }
 }
 
 function solicitarCambioDomi() {
@@ -1840,6 +1990,7 @@ function cerrarModalConfirmacionDomi() {
 function confirmarCambioDomi() {
   cerrarModalConfirmacionDomi();
   state.domiciliarioActivo = null;
+  state.pedidoSeleccionadoDomiId = null;
   dom.driverPanel.classList.add('hidden');
   dom.driverLogin.classList.remove('hidden');
   renderizarDomiciliario();
@@ -1850,7 +2001,6 @@ function tomarPedidoParaReparto(id) {
   const pedido = state.pedidos.find((p) => p.id === id);
   if (!pedido || pedido.estado !== 'Pendiente' || pedido.domi) return;
 
-  // Solo se pueden tomar pedidos que ya estén listos en cocina
   if (!pedido.listoEnCocina) {
     mostrarToast('⏳ Este pedido aún está en cola de alistamiento. Solo puedes tomar pedidos LISTOS.', 'warning');
     return;
@@ -1858,6 +2008,9 @@ function tomarPedidoParaReparto(id) {
 
   pedido.domi = state.domiciliarioActivo;
   pedido.estado = 'En reparto';
+  if (!state.pedidoPrioritarioDomiId) {
+    state.pedidoPrioritarioDomiId = pedido.id;
+  }
   guardarHistorialLocal();
   mostrarToast(`🛵 Pedido ${pedido.id} asignado a ${state.domiciliarioActivo}.`, 'success');
   actualizarTodasLasVistas();
@@ -1874,7 +2027,6 @@ function cerrarModalDevolverCola() {
   setModalVisible('confirmReturnQueueModal', false);
 }
 
-// Quita de reparto y lo deja en Pendiente + listoEnCocina = true para aparecer en Disponibles para Tomar como listo
 function confirmarDevolverACola() {
   if (!state.pedidoPendienteDevolverId) return;
   const pedido = state.pedidos.find((p) => p.id === state.pedidoPendienteDevolverId);
@@ -1882,6 +2034,8 @@ function confirmarDevolverACola() {
     pedido.domi = '';
     pedido.estado = 'Pendiente';
     pedido.listoEnCocina = true;
+    if (state.pedidoPrioritarioDomiId === pedido.id) state.pedidoPrioritarioDomiId = null;
+    if (state.pedidoSeleccionadoDomiId === pedido.id) state.pedidoSeleccionadoDomiId = null;
     guardarHistorialLocal();
     mostrarToast(`↩️ Pedido ${pedido.id} quitado de reparto y disponible para tomar como LISTO.`, 'info');
   }
@@ -1900,27 +2054,40 @@ function marcarPedidoEntregado(id) {
   if (selectEstadoCompra && selectEstadoCompra.value) pedido.estadoCompra = selectEstadoCompra.value;
 
   pedido.estado = 'Entregado';
+  if (state.pedidoPrioritarioDomiId === pedido.id) state.pedidoPrioritarioDomiId = null;
+  if (state.pedidoSeleccionadoDomiId === pedido.id) state.pedidoSeleccionadoDomiId = null;
   guardarHistorialLocal();
   mostrarToast(`✅ Pedido ${pedido.id} ENTREGADO • ${pedido.estadoCompra} (${pedido.medioPago}).`, 'success');
   actualizarTodasLasVistas();
 }
 
 function renderizarCuadreDomiciliarioActivo() {
-  if (!dom.driverCashSummaryCard || !state.domiciliarioActivo) return;
+  if (!dom.driverCashSummaryCard) return;
 
   const m = calcularMetricasBalance(obtenerPedidosFiltrados());
-  const d = m.cuadresDomi.find((item) => item.nombre === state.domiciliarioActivo);
+  const nombreObjetivo = state.domiciliarioActivo || 'Mateo';
+  const d = m.cuadresDomi.find((item) => item.nombre === nombreObjetivo) || m.cuadresDomi[0];
   if (!d) return;
 
+  const selectorBotones = !state.domiciliarioActivo
+    ? `<div class="flex items-center gap-2">
+         ${REPARTIDORES.map((rep) => `
+           <button type="button" data-driver="${rep}" class="candelaria-btn-secondary px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer">
+             Ver ${rep}
+           </button>
+         `).join('')}
+       </div>`
+    : `<span class="candelaria-btn-secondary text-xs font-bold px-3 py-1.5 rounded-full">
+         ${d.entregadosCount} entregados • ${d.enRutaCount} en ruta
+       </span>`;
+
   dom.driverCashSummaryCard.innerHTML = `
-    <div class="flex items-center justify-between border-b border-[#2b4d16]/80 pb-3">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#2b4d16]/80 pb-3">
       <div>
-        <span class="text-xs uppercase font-bold text-[#b8c4ab] block">Mi Cuadre de Caja en Tiempo Real</span>
-        <h3 class="text-xl font-black text-[#e5c100]">${d.nombre}</h3>
+        <span class="text-xs uppercase font-bold text-[#b8c4ab] block">Cuadre de Caja en Tiempo Real</span>
+        <h3 class="text-2xl font-black text-[#e5c100]">${d.nombre}</h3>
       </div>
-      <span class="candelaria-btn-secondary text-xs font-bold px-3 py-1.5 rounded-full">
-        ${d.entregadosCount} entregados • ${d.enRutaCount} en ruta
-      </span>
+      ${selectorBotones}
     </div>
 
     <div class="space-y-2.5 text-sm">
@@ -1957,6 +2124,8 @@ function renderizarDomiciliario() {
     }
   });
 
+  renderizarCuadreDomiciliarioActivo();
+
   if (!state.domiciliarioActivo) return;
 
   const misPedidos = state.pedidos.filter((p) => p.domi === state.domiciliarioActivo && p.estado === 'En reparto');
@@ -1967,6 +2136,8 @@ function renderizarDomiciliario() {
   dom.countDisponiblesReparto.textContent = disponiblesListos.length;
 
   if (misPedidos.length === 0) {
+    if (dom.driverPriorityOrderBox) dom.driverPriorityOrderBox.innerHTML = '';
+    if (dom.driverSelectedAssignedBox) dom.driverSelectedAssignedBox.innerHTML = '';
     dom.driverActiveOrdersList.innerHTML = `
       <div class="candelaria-surface rounded-2xl p-8 text-center">
         <p class="text-[#f4f4e6] font-bold">No tienes pedidos asignados en reparto.</p>
@@ -1974,73 +2145,63 @@ function renderizarDomiciliario() {
       </div>
     `;
   } else {
-    dom.driverActiveOrdersList.innerHTML = misPedidos.map((p) => {
-      const telLimpio = p.telefono.replace(/\D/g, '');
-      const telWhatsApp = telLimpio.startsWith('57') ? telLimpio : `57${telLimpio}`;
-      const msgWa = encodeURIComponent(`Hola ${p.cliente}, soy ${state.domiciliarioActivo} de Candelaria Sabor y Sazón. Voy en camino con tu pedido #${p.id} hacia ${p.direccion}.`);
-
-      return `
-        <div class="candelaria-card border-2 border-[#e5c100]/55 rounded-2xl p-5 shadow-lg space-y-4">
-          <div class="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <div class="flex items-center gap-2">
-                <span class="candelaria-btn-primary text-xs font-black px-2.5 py-0.5 rounded-md">#${escapeHtml(p.id)}</span>
-                <span class="text-xs font-bold ${p.listoEnCocina ? 'text-[#a7e068]' : 'text-[#e5c100]'}">
-                  ${p.listoEnCocina ? '✅ Listo en cocina' : '⏳ Alistando en cocina'}
-                </span>
-              </div>
-              <h3 class="text-xl font-black text-white mt-1">${escapeHtml(p.cliente)}</h3>
-              <p class="text-sm text-[#d7decb]">📍 ${escapeHtml(p.direccion)}</p>
-            </div>
-            <div class="text-right">
-              <span class="text-xs text-[#b8c4ab] block">Valor Pedido</span>
-              <span class="text-2xl font-black text-[#a7e068]">${formatMoney(p.valor)}</span>
-              <span class="text-xs font-bold block ${p.estadoCompra === 'Pagado' ? 'text-[#a7e068]' : 'text-[#e5c100]'}">${escapeHtml(p.estadoCompra)}</span>
-            </div>
-          </div>
-
-          <div class="candelaria-surface rounded-xl p-3 text-sm flex flex-wrap gap-3 font-bold text-[#f4f4e6]">
-            ${p.pollo > 0 ? `<span>🐔 ${p.pollo} Pollo</span>` : ''}
-            ${p.cerdo > 0 ? `<span>🐷 ${p.cerdo} Cerdo</span>` : ''}
-            ${p.mixto > 0 ? `<span>🍖🍗 ${p.mixto} Mixto</span>` : ''}
-            ${p.domicilioValor > 0 ? `<span class="text-[#b8c4ab]">(Domi: ${formatMoney(p.domicilioValor)})</span>` : ''}
-          </div>
-
-          ${p.obs ? `<p class="text-xs bg-[#e5c100]/15 border border-[#e5c100]/40 text-[#fef08a] px-3 py-2 rounded-lg">⚠️ ${escapeHtml(p.obs)}</p>` : ''}
-
-          <div class="grid grid-cols-2 gap-2.5">
-            <a href="tel:${telLimpio}" class="candelaria-btn-secondary font-bold py-2.5 px-3 rounded-xl text-sm text-center transition flex items-center justify-center gap-1.5">
-              <i class="bi bi-telephone-fill"></i> <span>Llamar (${escapeHtml(p.telefono)})</span>
-            </a>
-            <a href="https://wa.me/${telWhatsApp}?text=${msgWa}" target="_blank" rel="noopener noreferrer" class="bg-[#4e7a27]/35 hover:bg-[#4e7a27]/50 border border-[#6f9b32]/60 text-[#dff5c7] font-bold py-2.5 px-3 rounded-xl text-sm text-center transition flex items-center justify-center gap-1.5">
-              <i class="bi bi-whatsapp"></i> <span>WhatsApp</span>
-            </a>
-          </div>
-
-          <div class="pt-3 border-t border-[#2b4d16]/80 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-            <button type="button" data-action="request-return-queue" data-order-id="${p.id}" class="candelaria-btn-secondary hover:bg-red-950/70 hover:text-red-300 font-bold py-2.5 px-3.5 rounded-xl text-xs transition cursor-pointer">
-              <i class="bi bi-arrow-counterclockwise mr-1"></i> Quitar y poner en cola
-            </button>
-
-            <div class="flex flex-wrap items-center gap-2">
-              <select id="pagoDomi-${p.id}" aria-label="Medio de pago al entregar" class="candelaria-input rounded-xl px-3 py-2.5 text-sm font-bold focus:outline-none">
-                <option value="Efectivo" ${p.medioPago === 'Efectivo' ? 'selected' : ''}>💵 Efectivo</option>
-                <option value="Transferencia" ${p.medioPago === 'Transferencia' ? 'selected' : ''}>🏦 Transferencia</option>
-              </select>
-
-              <select id="estadoCompraDomi-${p.id}" aria-label="Estado de pago al entregar" class="candelaria-input rounded-xl px-3 py-2.5 text-sm font-bold focus:outline-none">
-                <option value="Pagado" ${p.estadoCompra === 'Pagado' ? 'selected' : ''}>✅ Pagado</option>
-                <option value="Debe" ${p.estadoCompra === 'Debe' ? 'selected' : ''}>⏳ Debe</option>
-              </select>
-
-              <button type="button" data-action="mark-delivered" data-order-id="${p.id}" class="bg-[#5b8c2a] hover:bg-[#6ba333] text-[#f4f4e6] font-black py-2.5 px-4 rounded-xl text-sm transition cursor-pointer">
-                <i class="bi bi-check-lg mr-1"></i> Entregado
-              </button>
-            </div>
-          </div>
+    const prioritario = obtenerPedidoPrioritarioDomi(misPedidos);
+    if (dom.driverPriorityOrderBox) {
+      dom.driverPriorityOrderBox.innerHTML = `
+        <div class="space-y-2">
+          <div class="text-xs font-black uppercase tracking-wider text-[#e5c100]">📍 Pedido que vas a entregar ahorita</div>
+          ${renderizarTarjetaCompletaPedidoDomi(prioritario, true)}
         </div>
       `;
-    }).join('');
+    }
+
+    const seleccionadoSecundario =
+      state.pedidoSeleccionadoDomiId && state.pedidoSeleccionadoDomiId !== prioritario.id
+        ? misPedidos.find((p) => p.id === state.pedidoSeleccionadoDomiId)
+        : null;
+
+    if (dom.driverSelectedAssignedBox) {
+      dom.driverSelectedAssignedBox.innerHTML = seleccionadoSecundario
+        ? `
+          <div class="space-y-2 pt-1">
+            <div class="text-xs font-black uppercase tracking-wider text-[#a7e068]">🔎 Detalle del pedido seleccionado</div>
+            ${renderizarTarjetaCompletaPedidoDomi(seleccionadoSecundario, false)}
+          </div>
+        `
+        : '';
+    }
+
+    const restoLista = misPedidos.filter((p) => p.id !== prioritario.id);
+    dom.driverActiveOrdersList.innerHTML = restoLista.length > 0
+      ? `
+        <div class="space-y-2 pt-2 border-t border-[#2b4d16]/70">
+          <div class="text-xs font-black uppercase tracking-wider text-[#c4d0b8]">
+            Resto de tus pedidos asignados (toca uno para ver detalles o elegirlo para entregar)
+          </div>
+          ${restoLista.map((p) => {
+            const estaMarcado = state.pedidoSeleccionadoDomiId === p.id;
+            return `
+              <div
+                data-select-domi-order-id="${p.id}"
+                class="candelaria-card rounded-xl px-4 py-3 flex items-center justify-between gap-3 cursor-pointer hover:border-[#e5c100] transition ${estaMarcado ? 'order-row--selected' : ''}"
+              >
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="candelaria-btn-secondary text-[#e5c100] text-[11px] font-black px-2 py-0.5 rounded">#${escapeHtml(p.id)}</span>
+                    <span class="font-extrabold text-white text-sm truncate">${escapeHtml(p.cliente)}</span>
+                  </div>
+                  <div class="text-xs text-[#c4d0b8] truncate mt-0.5">📍 ${escapeHtml(p.direccion)}</div>
+                </div>
+                <div class="text-right shrink-0">
+                  <span class="text-base font-black text-[#a7e068] block">${formatMoney(p.valor)}</span>
+                  <span class="text-[11px] text-[#e5c100] font-bold">Tocar para ver</span>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `
+      : '';
   }
 
   if (disponibles.length === 0) {
@@ -2079,8 +2240,6 @@ function renderizarDomiciliario() {
       `;
     }).join('');
   }
-
-  renderizarCuadreDomiciliarioActivo();
 }
 
 // =========================================================================
@@ -2255,7 +2414,11 @@ function registrarEventos() {
 
     const driverBtn = e.target.closest('[data-driver]');
     if (driverBtn) {
-      seleccionarDomiciliario(driverBtn.getAttribute('data-driver'));
+      const nombreRep = driverBtn.getAttribute('data-driver');
+      seleccionarDomiciliario(nombreRep);
+      if (state.usuarioActivo === 'domiciliario') {
+        cambiarVista('domiciliario');
+      }
       return;
     }
 
@@ -2303,11 +2466,18 @@ function registrarEventos() {
         case 'cancel-driver-change': cerrarModalConfirmacionDomi(); break;
         case 'confirm-driver-change': confirmarCambioDomi(); break;
         case 'take-order': tomarPedidoParaReparto(orderId); break;
+        case 'set-priority-domi': marcarPedidoComoEnRutaActual(orderId); break;
         case 'request-return-queue': solicitarDevolverACola(orderId); break;
         case 'cancel-return-queue': cerrarModalDevolverCola(); break;
         case 'confirm-return-queue': confirmarDevolverACola(); break;
         case 'mark-delivered': marcarPedidoEntregado(orderId); break;
       }
+      return;
+    }
+
+    const domiRowEl = e.target.closest('[data-select-domi-order-id]');
+    if (domiRowEl) {
+      seleccionarPedidoEnListaDomi(domiRowEl.getAttribute('data-select-domi-order-id'));
       return;
     }
 
@@ -2371,6 +2541,8 @@ window.addEventListener('DOMContentLoaded', () => {
   cacheDomElements();
   cargarHistorialLocal();
   aplicarEstadoSidebar();
+  actualizarRelojBarraSuperior();
+  setInterval(actualizarRelojBarraSuperior, 1000);
   if ('speechSynthesis' in window) {
     cargarVoces();
     window.speechSynthesis.onvoiceschanged = cargarVoces;
