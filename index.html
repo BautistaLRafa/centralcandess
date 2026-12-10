@@ -346,6 +346,10 @@
             <i class="bi bi-truck text-base shrink-0"></i>
             <span class="nav-label truncate">Domicilios</span>
           </button>
+          <button type="button" data-view="cuadre-domi" title="Cuadre de Caja" class="nav-btn hidden w-full px-3 py-2.5 rounded-xl text-sm transition cursor-pointer flex items-center gap-2.5">
+            <i class="bi bi-wallet2 text-base shrink-0"></i>
+            <span class="nav-label truncate">Cuadre de Caja</span>
+          </button>
         </nav>
       </div>
 
@@ -384,20 +388,27 @@
       </div>
     </aside>
 
-    <!-- COLUMNA DERECHA: BARRA SUPERIOR CON ESPACIO + ÁREA CENTRAL CON FONDO INGREDIENTES -->
+    <!-- COLUMNA DERECHA: BARRA SUPERIOR CON FECHA/HORA A LA IZQUIERDA + PÍLDORAS CENTRADAS -->
     <div class="flex-1 min-w-0 h-full flex flex-col overflow-hidden">
       <header class="no-print shrink-0 z-20 candelaria-header backdrop-blur shadow-lg pt-3 pb-1">
-        <div class="px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
-          <button
-            type="button"
-            data-action="toggle-sidebar"
-            aria-label="Abrir menú lateral"
-            class="lg:hidden candelaria-btn-secondary px-3 py-2 rounded-xl text-sm font-bold cursor-pointer"
-          >
-            <i class="bi bi-list text-lg"></i>
-          </button>
+        <div class="px-4 sm:px-6 py-2.5 grid grid-cols-[auto_1fr] items-center gap-3">
+          <div class="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              data-action="toggle-sidebar"
+              aria-label="Abrir menú lateral"
+              class="lg:hidden candelaria-btn-secondary px-3 py-2 rounded-xl text-sm font-bold cursor-pointer"
+            >
+              <i class="bi bi-list text-lg"></i>
+            </button>
 
-          <div class="flex-1 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
+            <div class="header-clock-box px-3.5 py-2 rounded-2xl leading-tight select-none">
+              <div id="headerDateDisplay" class="text-sm sm:text-base font-black text-[#e5c100] tracking-tight">--/--/----</div>
+              <div id="headerTimeDisplay" class="text-base sm:text-xl font-black text-[#f4f4e6] tabular-nums">--:--:--</div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
             <div id="pillPollo" class="stock-pill metric-pill candelaria-surface px-4 py-2 rounded-2xl flex items-center gap-2 text-sm sm:text-base font-extrabold">
               <span>🍗 Pollo:</span>
               <span id="stockPollo" class="text-[#e5c100] text-base sm:text-lg font-black">0</span>
@@ -478,7 +489,6 @@
                   </div>
                 </div>
 
-                <!-- CONFIGURACIÓN DE VOZ -->
                 <div class="candelaria-surface p-4 rounded-2xl space-y-3">
                   <span class="text-xs font-extrabold uppercase tracking-wider text-[#e5c100] block">3. Configuración de Voz en Alistamiento (Español)</span>
                   <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
@@ -548,7 +558,7 @@
             <div id="kitchenStage" class="kitchen-stage kitchen-stage--idle rounded-3xl p-6 sm:p-10 min-h-[380px] flex flex-col items-center justify-center text-center shadow-2xl"></div>
           </section>
 
-          <!-- VISTA 2: PEDIDOS + TABLA UNIFICADA CON BUSCADOR Y DETALLE DE SELECCIÓN -->
+          <!-- VISTA 2: PEDIDOS + TABLA COMPACTA CON DETALLE AL DAR CLIC -->
           <section id="view-pedidos" class="app-view hidden space-y-6">
             <div class="candelaria-card rounded-3xl p-6 sm:p-8 shadow-xl">
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#2b4d16]/80 pb-4 mb-6">
@@ -654,7 +664,7 @@
               </form>
             </div>
 
-            <!-- PANEL UNIFICADO INFERIOR: BUSCADOR, DETALLE DEL PEDIDO SELECCIONADO Y TABLA -->
+            <!-- PANEL UNIFICADO INFERIOR: BUSCADOR, DETALLE AL DAR CLIC Y TABLA COMPACTA -->
             <div class="candelaria-card rounded-3xl p-5 sm:p-6 shadow-xl space-y-4">
               <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div>
@@ -662,7 +672,7 @@
                     <i class="bi bi-table"></i>
                     <span>Pedidos Registrados y Gestión</span>
                   </h3>
-                  <p class="text-xs sm:text-sm text-[#c4d0b8]">Haz clic sobre cualquier pedido de la tabla para ver su resumen, editarlo, imprimir ticket o cancelarlo.</p>
+                  <p class="text-xs sm:text-sm text-[#c4d0b8]">Los pedidos en ruta/reparto aparecen primero. Da clic en una fila para ver fecha, teléfono, pago, observación y acciones.</p>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2">
@@ -689,7 +699,7 @@
                 <input
                   type="search"
                   id="sheetsSearchInput"
-                  placeholder="Buscar pedido por ID, nombre del cliente, teléfono, dirección, domiciliario o estado..."
+                  placeholder="Buscar pedido por ID, cliente, domiciliario, dirección, teléfono o estado..."
                   class="candelaria-input w-full rounded-xl pl-10 pr-4 py-2.5 text-xs sm:text-sm font-semibold focus:outline-none"
                 />
               </div>
@@ -701,20 +711,15 @@
                   <thead>
                     <tr class="bg-[#071105] text-[#e6edd9] border-b border-[#2b4d16] font-extrabold uppercase">
                       <th class="py-3 px-3">ID</th>
-                      <th class="py-3 px-3">FECHA</th>
                       <th class="py-3 px-3">CLIENTE</th>
-                      <th class="py-3 px-3"><i class="bi bi-truck"></i></th>
-                      <th class="py-3 px-3 text-center">🐷</th>
-                      <th class="py-3 px-3 text-center">🐔</th>
-                      <th class="py-3 px-3 text-center">🍖🍗</th>
+                      <th class="py-3 px-3">DOMICILIARIO</th>
+                      <th class="py-3 px-3 text-center">CERDO</th>
+                      <th class="py-3 px-3 text-center">POLLO</th>
+                      <th class="py-3 px-3 text-center">MIXTO</th>
                       <th class="py-3 px-3 text-center">TOTAL</th>
                       <th class="py-3 px-3">DIRECCIÓN</th>
-                      <th class="py-3 px-3">TELÉFONO</th>
                       <th class="py-3 px-3">ESTADO</th>
                       <th class="py-3 px-3">VALOR</th>
-                      <th class="py-3 px-3">PAGO</th>
-                      <th class="py-3 px-3">ESTADO COMPRA</th>
-                      <th class="py-3 px-3">OBSERVACIÓN</th>
                     </tr>
                   </thead>
                   <tbody id="sheetsTableBody" class="divide-y divide-[#1f3b10]/80 bg-[#0c1a08]/65"></tbody>
@@ -899,13 +904,13 @@
             </div>
           </section>
 
-          <!-- VISTA 5: DOMICILIARIO (MIS PEDIDOS + DISPONIBLES PARA TOMAR + CUADRE DE CAJA) -->
+          <!-- VISTA 5: DOMICILIARIO (PEDIDO PRIORITARIO EN RUTA + LISTA COMPACTA + DISPONIBLES) -->
           <section id="view-domiciliario" class="app-view hidden space-y-6">
             <div id="driverLogin" class="candelaria-card rounded-3xl p-8 max-w-xl mx-auto text-center space-y-6 shadow-xl">
               <i class="bi bi-truck text-5xl text-[#e5c100] block"></i>
               <div>
                 <h2 class="text-2xl sm:text-3xl font-black text-[#e5c100]">¿Quién inicia ruta?</h2>
-                <p class="text-sm text-[#c4d0b8] mt-1">Selecciona tu perfil para tomar pedidos listos, gestionar entregas y ver tu cuadre de caja.</p>
+                <p class="text-sm text-[#c4d0b8] mt-1">Selecciona tu perfil para tomar pedidos listos, elegir orden de entrega y ver tu cuadre de caja.</p>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <button type="button" data-driver="Mateo" class="candelaria-surface hover:border-[#e5c100] border-2 rounded-2xl p-6 transition cursor-pointer flex flex-col items-center gap-2">
@@ -935,7 +940,7 @@
                 </button>
               </div>
 
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <button id="tabDomiReparto" type="button" data-domi-tab="reparto" class="font-extrabold py-3 px-4 rounded-xl text-sm transition cursor-pointer flex items-center justify-center gap-2">
                   <i class="bi bi-truck"></i>
                   <span>Mis Pedidos</span>
@@ -946,24 +951,23 @@
                   <span>Disponibles para Tomar</span>
                   <span id="countDisponiblesReparto" class="bg-[#050d03]/45 px-2.5 py-0.5 rounded-full text-xs">0</span>
                 </button>
-                <button id="tabDomiCuadre" type="button" data-domi-tab="cuadre" class="font-bold py-3 px-4 rounded-xl text-sm transition cursor-pointer flex items-center justify-center gap-2">
-                  <i class="bi bi-wallet2"></i>
-                  <span>Cuadre de Caja</span>
-                </button>
               </div>
 
-              <div id="driverSubViewReparto" class="space-y-4">
-                <div id="driverActiveOrdersList" class="space-y-4"></div>
+              <div id="driverSubViewReparto" class="space-y-5">
+                <div id="driverPriorityOrderBox"></div>
+                <div id="driverSelectedAssignedBox"></div>
+                <div id="driverActiveOrdersList" class="space-y-2.5"></div>
               </div>
 
               <div id="driverSubViewDisponibles" class="hidden space-y-4">
                 <div id="driverAvailableOrdersList" class="space-y-3"></div>
               </div>
-
-              <div id="driverSubViewCuadre" class="hidden space-y-4">
-                <div id="driverCashSummaryCard" class="candelaria-card rounded-2xl p-6 space-y-4 shadow-xl"></div>
-              </div>
             </div>
+          </section>
+
+          <!-- VISTA 6: CUADRE DE CAJA DEL DOMICILIARIO (EN MENÚ PRINCIPAL) -->
+          <section id="view-cuadre-domi" class="app-view hidden space-y-6">
+            <div id="driverCashSummaryCard" class="candelaria-card rounded-3xl p-6 sm:p-8 space-y-5 shadow-xl max-w-2xl mx-auto"></div>
           </section>
 
         </div>
