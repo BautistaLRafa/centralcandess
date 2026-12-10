@@ -67,18 +67,34 @@
 }
 
 .candelaria-header {
-  background-color: rgba(10, 22, 7, 0.97);
+  background-color: rgba(10, 22, 7, 0.98);
   border-bottom: 1px solid var(--candelaria-border);
+}
+
+.metric-pill {
+  min-height: 2.65rem;
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.55);
 }
 
 .candelaria-sidebar {
   width: 14.5rem;
-  background-color: rgba(9, 20, 6, 0.98);
+  background-color: rgba(9, 20, 6, 0.99);
   border-right: 1px solid var(--candelaria-border);
   transition: width 0.22s ease, transform 0.22s ease;
 }
 
-.sidebar-logo-img {
+.sidebar-toggle-logo {
+  border: 1px solid rgba(229, 193, 0, 0.35);
+  background-color: var(--candelaria-surface);
+}
+
+.sidebar-toggle-logo:hover {
+  border-color: var(--candelaria-gold);
+}
+
+.sidebar-toggle-img {
+  width: 5.5rem;
+  height: 3.25rem;
   transition: width 0.2s ease, height 0.2s ease;
 }
 
@@ -86,10 +102,10 @@
   background-color: var(--candelaria-surface);
   border: 1px solid rgba(229, 193, 0, 0.45);
   color: var(--candelaria-gold);
-  font-size: 0.6rem;
+  font-size: 0.62rem;
   font-weight: 800;
   letter-spacing: 0.14em;
-  padding: 0.2rem 0.55rem;
+  padding: 0.22rem 0.6rem;
   border-radius: 9999px;
 }
 
@@ -100,16 +116,13 @@
   }
 
   .app-shell.is-sidebar-collapsed .nav-label,
-  .app-shell.is-sidebar-collapsed .sidebar-subtext,
-  .app-shell.is-sidebar-collapsed .sidebar-badge,
-  .app-shell.is-sidebar-collapsed .candelaria-script {
+  .app-shell.is-sidebar-collapsed .sidebar-badge {
     display: none;
   }
 
-  .app-shell.is-sidebar-collapsed .sidebar-logo-img {
-    width: 2.65rem;
-    height: 2.65rem;
-    margin-bottom: 0;
+  .app-shell.is-sidebar-collapsed .sidebar-toggle-img {
+    width: 2.5rem;
+    height: 2.5rem;
   }
 
   .app-shell.is-sidebar-collapsed .nav-btn,
@@ -124,15 +137,16 @@
 @media (max-width: 1023px) {
   .candelaria-sidebar {
     position: fixed;
-    top: 3.35rem;
+    top: 3.6rem;
     bottom: 0;
     left: 0;
+    height: calc(100vh - 3.6rem);
     transform: translateX(-100%);
   }
 
   .app-shell.is-mobile-sidebar-open .candelaria-sidebar {
     transform: translateX(0);
-    box-shadow: 20px 0 40px rgba(0, 0, 0, 0.7);
+    box-shadow: 20px 0 40px rgba(0, 0, 0, 0.75);
   }
 }
 
@@ -308,4 +322,121 @@
 .buy-badge--debe {
   background-color: rgba(239, 68, 68, 0.22);
   color: rgb(252, 165, 165);
+}
+
+/* Ticket imprimible oculto en pantalla */
+.ticket-print-area {
+  display: none;
+}
+
+@media print {
+  @page {
+    margin: 8mm;
+  }
+
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .ticket-print-area {
+    display: flex !important;
+    justify-content: center;
+    align-items: flex-start;
+    width: 100%;
+    padding: 0;
+    margin: 0;
+    background: #ffffff !important;
+  }
+
+  .ticket-card {
+    width: 100%;
+    max-width: 340px;
+    border: 2px dashed #222222;
+    padding: 14px 12px;
+    text-align: center;
+    color: #000000;
+    background: #ffffff;
+    font-family: 'Inter', Arial, sans-serif;
+  }
+
+  .ticket-logo {
+    width: 68px;
+    height: 68px;
+    object-fit: contain;
+    margin: 0 auto 6px auto;
+    display: block;
+  }
+
+  .ticket-divider {
+    border-top: 1.5px dashed #333333;
+    margin: 10px 0;
+  }
+
+  .ticket-label {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #333333;
+    margin-bottom: 2px;
+  }
+
+  .ticket-value-main {
+    font-size: 16px;
+    font-weight: 900;
+    color: #000000;
+    word-break: break-word;
+  }
+
+  .ticket-value-dir {
+    font-size: 13px;
+    font-weight: 700;
+    color: #000000;
+    word-break: break-word;
+  }
+
+  .ticket-two-cols {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    align-items: center;
+    text-align: center;
+  }
+
+  .ticket-col {
+    padding: 4px 6px;
+  }
+
+  .ticket-col--left {
+    border-right: 1.5px dashed #333333;
+  }
+
+  .ticket-items-list {
+    font-size: 13px;
+    font-weight: 800;
+    line-height: 1.35;
+    color: #000000;
+  }
+
+  .ticket-total-amount {
+    font-size: 17px;
+    font-weight: 900;
+    color: #000000;
+  }
+
+  .ticket-thanks {
+    font-size: 12px;
+    font-weight: 800;
+    font-style: italic;
+    color: #111111;
+    margin-top: 4px;
+  }
 }
