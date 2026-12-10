@@ -84,11 +84,30 @@
     </div>
   </div>
 
+  <!-- MODAL DE CONFIRMACIÓN PARA REINICIAR EL SISTEMA (MODO PRUEBAS) -->
+  <div id="confirmResetSystemModal" class="no-print hidden fixed inset-0 bg-[#050d03]/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="candelaria-card border-2 border-red-500/60 rounded-2xl max-w-md w-full p-6 shadow-2xl text-center space-y-4">
+      <i class="bi bi-arrow-counterclockwise text-4xl text-red-400 block"></i>
+      <h3 class="text-xl font-extrabold text-red-300">¿Reiniciar Todo el Sistema?</h3>
+      <p class="text-[#d7decb] text-sm">
+        Se borrarán todos los pedidos, costos registrados y cuadres actuales para iniciar una simulación limpia desde cero.
+      </p>
+      <div class="grid grid-cols-2 gap-3 pt-2">
+        <button type="button" data-action="cancel-reset-system" class="candelaria-btn-secondary font-bold py-2.5 px-4 rounded-xl text-sm transition cursor-pointer">
+          Cancelar
+        </button>
+        <button type="button" data-action="confirm-reset-system" class="bg-red-600 hover:bg-red-500 text-white font-extrabold py-2.5 px-4 rounded-xl text-sm transition cursor-pointer">
+          Sí, reiniciar todo
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL DE CONFIRMACIÓN PARA ACTUALIZAR JORNADA -->
   <div id="confirmUpdateJornadaModal" class="no-print hidden fixed inset-0 bg-[#050d03]/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
     <div class="candelaria-card rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center">
       <i class="bi bi-gear-wide-connected text-4xl text-[#e5c100] block mb-2"></i>
-      <h3 class="text-xl font-extrabold text-[#e5c100]">¿Confirmar actualización?</h3>
+      <h3 class="text-xl font-extrabold text-[#e5c100]">¿Confirmar Jornada del Día?</h3>
       <p id="confirmUpdateJornadaText" class="text-[#d7decb] text-sm mt-2">
         Se actualizarán los valores configurados para la jornada.
       </p>
@@ -97,7 +116,7 @@
           Cancelar
         </button>
         <button type="button" data-action="confirm-update-jornada" class="candelaria-btn-primary font-extrabold py-2.5 px-4 rounded-xl text-sm transition cursor-pointer">
-          Sí, actualizar
+          Sí, iniciar / actualizar
         </button>
       </div>
     </div>
@@ -135,7 +154,89 @@
     </div>
   </div>
 
-  <!-- MODAL DE INVENTARIO AGOTADO / VENTA TOTAL (DESCARTABLE PARA VER BALANCE) -->
+  <!-- MODAL PARA EDITAR PEDIDO -->
+  <div id="editOrderModal" class="no-print hidden fixed inset-0 bg-[#050d03]/85 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="candelaria-card rounded-3xl max-w-xl w-full p-6 shadow-2xl space-y-4 my-auto">
+      <div class="flex items-center justify-between border-b border-[#2b4d16] pb-3">
+        <div>
+          <h3 class="text-xl font-black text-[#e5c100]">Editar Pedido <span id="editOrderIdLabel" class="text-white"></span></h3>
+          <p class="text-xs text-[#c4d0b8]">Modifica los datos del cliente, cantidades o pago. El inventario se ajusta automáticamente.</p>
+        </div>
+        <button type="button" data-action="close-edit-order-modal" class="candelaria-btn-secondary w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </div>
+
+      <form id="editOrderForm" class="space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="editCliNombre" class="block text-xs font-bold uppercase text-[#c4d0b8] mb-1">Nombre Cliente *</label>
+            <input type="text" id="editCliNombre" required class="candelaria-input w-full rounded-xl px-3 py-2 text-sm focus:outline-none" />
+          </div>
+          <div>
+            <label for="editCliTel" class="block text-xs font-bold uppercase text-[#c4d0b8] mb-1">Teléfono *</label>
+            <input type="tel" id="editCliTel" required class="candelaria-input w-full rounded-xl px-3 py-2 text-sm focus:outline-none" />
+          </div>
+          <div class="sm:col-span-2">
+            <label for="editCliDir" class="block text-xs font-bold uppercase text-[#c4d0b8] mb-1">Dirección *</label>
+            <input type="text" id="editCliDir" required class="candelaria-input w-full rounded-xl px-3 py-2 text-sm focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2.5">
+          <div class="candelaria-surface p-3 rounded-xl text-center">
+            <label for="editCantPollo" class="text-xs font-bold text-[#f4f4e6] block mb-1">🐔 Pollo</label>
+            <input type="number" id="editCantPollo" min="0" class="candelaria-input w-full text-center font-black text-[#e5c100] rounded-lg py-1.5" />
+          </div>
+          <div class="candelaria-surface p-3 rounded-xl text-center">
+            <label for="editCantCerdo" class="text-xs font-bold text-[#f4f4e6] block mb-1">🐷 Cerdo</label>
+            <input type="number" id="editCantCerdo" min="0" class="candelaria-input w-full text-center font-black text-[#e5c100] rounded-lg py-1.5" />
+          </div>
+          <div class="candelaria-surface p-3 rounded-xl text-center">
+            <label for="editCantMixto" class="text-xs font-bold text-[#f4f4e6] block mb-1">🍖🍗 Mixto</label>
+            <input type="number" id="editCantMixto" min="0" class="candelaria-input w-full text-center font-black text-[#e5c100] rounded-lg py-1.5" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label for="editValorDomi" class="block text-xs font-bold uppercase text-[#c4d0b8] mb-1">Domicilio ($)</label>
+            <input type="number" id="editValorDomi" min="0" step="500" class="candelaria-input w-full rounded-xl px-3 py-2 text-sm font-bold focus:outline-none" />
+          </div>
+          <div>
+            <label for="editMedioPago" class="block text-xs font-bold uppercase text-[#c4d0b8] mb-1">Medio Pago</label>
+            <select id="editMedioPago" class="candelaria-input w-full rounded-xl px-3 py-2 text-sm font-bold focus:outline-none">
+              <option value="Efectivo">💵 Efectivo</option>
+              <option value="Transferencia">🏦 Transferencia</option>
+            </select>
+          </div>
+          <div>
+            <label for="editEstadoCompra" class="block text-xs font-bold uppercase text-[#c4d0b8] mb-1">Estado Pago</label>
+            <select id="editEstadoCompra" class="candelaria-input w-full rounded-xl px-3 py-2 text-sm font-bold focus:outline-none">
+              <option value="Debe">⏳ Debe</option>
+              <option value="Pagado">✅ Pagado</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label for="editCliObs" class="block text-xs font-bold uppercase text-[#c4d0b8] mb-1">Observación</label>
+          <input type="text" id="editCliObs" class="candelaria-input w-full rounded-xl px-3 py-2 text-sm focus:outline-none" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 pt-2">
+          <button type="button" data-action="close-edit-order-modal" class="candelaria-btn-secondary font-bold py-2.5 px-4 rounded-xl text-sm transition cursor-pointer">
+            Cancelar
+          </button>
+          <button type="submit" class="candelaria-btn-primary font-extrabold py-2.5 px-4 rounded-xl text-sm transition cursor-pointer">
+            Guardar Cambios
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL DE INVENTARIO AGOTADO / VENTA TOTAL -->
   <div id="soldOutModal" class="no-print hidden fixed inset-0 bg-[#050d03]/90 backdrop-blur-md z-50 flex items-center justify-center p-4">
     <div class="candelaria-card border-2 border-[#e5c100] rounded-3xl max-w-lg w-full p-8 sm:p-10 shadow-2xl text-center space-y-5">
       <div class="text-6xl animate-bounce">🙌🎉</div>
@@ -198,82 +299,19 @@
     </div>
   </div>
 
-  <!-- MODAL INICIAL / AJUSTE DE INVENTARIO, COSTOS Y BASE DOMICILIARIOS (SOLO ADMIN) -->
-  <div id="invModal" class="no-print hidden fixed inset-0 bg-[#050d03]/90 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
-    <div class="candelaria-card rounded-2xl max-w-lg w-full p-6 sm:p-8 shadow-2xl my-auto relative">
+  <!-- BARRA SUPERIOR FIJA CON ESPACIO SUPERIOR -->
+  <header class="no-print shrink-0 z-40 candelaria-header backdrop-blur shadow-lg pt-2">
+    <div class="px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
       <button
         type="button"
-        data-action="close-jornada-modal"
-        title="Cerrar sin guardar cambios"
-        aria-label="Cerrar ventana de jornada del día"
-        class="candelaria-btn-secondary w-9 h-9 rounded-xl flex items-center justify-center text-base font-black absolute top-4 right-4 transition cursor-pointer"
+        data-action="toggle-sidebar"
+        aria-label="Abrir menú lateral"
+        class="lg:hidden candelaria-btn-secondary px-3 py-2 rounded-xl text-sm font-bold cursor-pointer"
       >
-        <i class="bi bi-x-lg"></i>
+        <i class="bi bi-list text-lg"></i>
       </button>
 
-      <div class="text-center mb-5">
-        <i class="bi bi-gear-wide-connected text-3xl text-[#e5c100] block mb-1"></i>
-        <h2 id="modalTitle" class="text-2xl font-extrabold text-[#e5c100]">Jornada del día</h2>
-        <p id="modalSubtitle" class="text-[#b8c4ab] text-sm mt-1">
-          Configura el inventario inicial, el costo de producción del día y la base en efectivo de cada domiciliario.
-        </p>
-      </div>
-
-      <div class="space-y-4">
-        <div>
-          <span class="text-xs font-extrabold uppercase tracking-wider text-[#e5c100] block mb-2">1. Inventario Inicial de Pasteles ($22.000 c/u)</span>
-          <div class="grid grid-cols-3 gap-2.5">
-            <div class="candelaria-surface p-3 rounded-xl text-center">
-              <label for="initPollo" class="font-bold text-[#f4f4e6] text-xs block mb-1">🍗 Pollo</label>
-              <input type="number" id="initPollo" value="40" min="0" class="candelaria-input w-full text-center text-lg font-extrabold rounded-lg py-1.5 text-[#e5c100] focus:outline-none" />
-            </div>
-            <div class="candelaria-surface p-3 rounded-xl text-center">
-              <label for="initCerdo" class="font-bold text-[#f4f4e6] text-xs block mb-1">🐷 Cerdo</label>
-              <input type="number" id="initCerdo" value="35" min="0" class="candelaria-input w-full text-center text-lg font-extrabold rounded-lg py-1.5 text-[#e5c100] focus:outline-none" />
-            </div>
-            <div class="candelaria-surface p-3 rounded-xl text-center">
-              <label for="initMixto" class="font-bold text-[#f4f4e6] text-xs block mb-1">🔥 Mixto</label>
-              <input type="number" id="initMixto" value="25" min="0" class="candelaria-input w-full text-center text-lg font-extrabold rounded-lg py-1.5 text-[#e5c100] focus:outline-none" />
-            </div>
-          </div>
-        </div>
-
-        <div class="candelaria-surface p-3.5 rounded-xl">
-          <label for="initCostoProduccion" class="text-xs font-extrabold uppercase tracking-wider text-[#e5c100] block mb-1.5">2. Costo Total de Producción del Día ($)</label>
-          <input type="number" id="initCostoProduccion" value="880000" min="0" step="1000" class="candelaria-input w-full rounded-xl px-4 py-2.5 text-lg font-black text-[#a7e068] focus:outline-none" />
-          <span class="text-xs text-[#b8c4ab] mt-1 block">Se calculará automáticamente el punto de equilibrio en pasteles.</span>
-        </div>
-
-        <div>
-          <span class="text-xs font-extrabold uppercase tracking-wider text-[#e5c100] block mb-2">3. Base en Efectivo por Domiciliario ($)</span>
-          <div class="grid grid-cols-2 gap-3">
-            <div class="candelaria-surface p-3 rounded-xl">
-              <label for="initBaseMateo" class="font-bold text-[#f4f4e6] text-xs block mb-1">🧢 Base Mateo ($)</label>
-              <input type="number" id="initBaseMateo" value="50000" min="0" step="1000" class="candelaria-input w-full rounded-lg px-3 py-2 text-base font-extrabold text-[#e5c100] focus:outline-none" />
-            </div>
-            <div class="candelaria-surface p-3 rounded-xl">
-              <label for="initBaseRafael" class="font-bold text-[#f4f4e6] text-xs block mb-1">🪖 Base Rafael ($)</label>
-              <input type="number" id="initBaseRafael" value="50000" min="0" step="1000" class="candelaria-input w-full rounded-lg px-3 py-2 text-base font-extrabold text-[#e5c100] focus:outline-none" />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-2 gap-3 mt-6">
-        <button type="button" data-action="close-jornada-modal" class="candelaria-btn-secondary font-bold py-3.5 px-4 rounded-xl text-sm transition cursor-pointer">
-          Cerrar
-        </button>
-        <button type="button" data-action="save-inventory" class="candelaria-btn-primary font-extrabold py-3.5 px-5 rounded-xl text-sm sm:text-base transition cursor-pointer">
-          Actualizar jornada
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- BARRA SUPERIOR FIJA -->
-  <header class="no-print shrink-0 z-40 candelaria-header backdrop-blur shadow-lg">
-    <div class="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex-1 flex flex-wrap items-center justify-center gap-2.5">
+      <div class="flex-1 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
         <div id="pillPollo" class="stock-pill metric-pill candelaria-surface px-4 py-2 rounded-2xl flex items-center gap-2 text-sm sm:text-base font-extrabold">
           <span>🍗 Pollo:</span>
           <span id="stockPollo" class="text-[#e5c100] text-base sm:text-lg font-black">0</span>
@@ -299,52 +337,15 @@
           🙌 Venta Total (Ver Aviso)
         </button>
       </div>
-
-      <!-- CONTROL DE VOZ EN ESPAÑOL + VELOCIDAD (3 NIVELES) -->
-      <div class="flex flex-wrap items-center justify-center gap-2">
-        <div class="voice-picker flex items-center gap-1.5 candelaria-surface rounded-xl px-2.5 py-1.5">
-          <button
-            type="button"
-            data-action="preview-voice"
-            title="Probar voz en español"
-            aria-label="Probar voz en español"
-            class="text-base leading-none text-[#e5c100] hover:scale-110 transition cursor-pointer"
-          >
-            <i class="bi bi-volume-up-fill"></i>
-          </button>
-          <select
-            id="voiceSelect"
-            aria-label="Seleccionar voz en español"
-            title="Voz en español"
-            class="voice-select bg-transparent text-xs font-bold text-[#f4f4e6] max-w-[155px] sm:max-w-[190px] truncate focus:outline-none cursor-pointer"
-          >
-            <option value="">Español (Automática)</option>
-          </select>
-        </div>
-
-        <div class="candelaria-surface rounded-xl px-2 py-1.5 flex items-center gap-1">
-          <i class="bi bi-speedometer2 text-xs text-[#e5c100]"></i>
-          <select
-            id="voiceSpeedSelect"
-            aria-label="Velocidad de voz"
-            title="Velocidad de voz (3 niveles)"
-            class="voice-select bg-transparent text-xs font-bold text-[#f4f4e6] focus:outline-none cursor-pointer"
-          >
-            <option value="lenta">Lenta</option>
-            <option value="normal" selected>Normal</option>
-            <option value="rapida">Rápida</option>
-          </select>
-        </div>
-      </div>
     </div>
   </header>
 
-  <!-- CONTENEDOR PRINCIPAL: MENÚ LATERAL FIJO + ÁREA CENTRAL CON SCROLL -->
+  <!-- CONTENEDOR PRINCIPAL: MENÚ LATERAL FIJO + ÁREA CENTRAL CON FONDO INGREDIENTES -->
   <div class="app-shell flex-1 min-h-0 flex relative overflow-hidden">
 
     <!-- MENÚ LATERAL IZQUIERDO DE ARRIBA ABAJO -->
     <aside id="appSidebar" class="no-print app-sidebar candelaria-sidebar h-full overflow-y-auto flex flex-col justify-between shrink-0 z-30">
-      <div class="p-3 space-y-4">
+      <div class="p-3 pt-4 space-y-4">
         <div class="sidebar-brand flex flex-col items-center text-center pt-1 pb-3 border-b border-[#284715]/80">
           <button
             id="btnToggleSidebar"
@@ -366,26 +367,27 @@
           <span class="sidebar-badge mt-2">CENTRALCANDESS</span>
         </div>
 
+        <!-- ORDEN SOLICITADO: Alistamiento, Pedidos, Costos y Gastos, Balance, Domicilios -->
         <nav class="space-y-1.5" id="mainNav" aria-label="Navegación principal">
           <button type="button" data-view="cocina" title="Alistamiento" class="nav-btn hidden w-full px-3 py-2.5 rounded-xl text-sm transition cursor-pointer flex items-center gap-2.5">
             <i class="bi bi-window-dock text-base shrink-0"></i>
             <span class="nav-label truncate">Alistamiento</span>
           </button>
-          <button type="button" data-view="pedidos" title="Nuevo Pedido" class="nav-btn hidden w-full px-3 py-2.5 rounded-xl text-sm transition cursor-pointer flex items-center gap-2.5">
+          <button type="button" data-view="pedidos" title="Pedidos" class="nav-btn hidden w-full px-3 py-2.5 rounded-xl text-sm transition cursor-pointer flex items-center gap-2.5">
             <i class="bi bi-basket-fill text-base shrink-0"></i>
-            <span class="nav-label truncate">Nuevo Pedido</span>
+            <span class="nav-label truncate">Pedidos</span>
           </button>
-          <button type="button" data-view="domiciliario" title="Domiciliario" class="nav-btn hidden w-full px-3 py-2.5 rounded-xl text-sm transition cursor-pointer flex items-center gap-2.5">
-            <i class="bi bi-truck text-base shrink-0"></i>
-            <span class="nav-label truncate">Domiciliario</span>
+          <button type="button" data-view="costos" title="Costos y Gastos" class="nav-btn hidden w-full px-3 py-2.5 rounded-xl text-sm transition cursor-pointer flex items-center gap-2.5">
+            <i class="bi bi-cash-coin text-base shrink-0"></i>
+            <span class="nav-label truncate">Costos y Gastos</span>
           </button>
           <button type="button" data-view="balance" title="Balance" class="nav-btn hidden w-full px-3 py-2.5 rounded-xl text-sm transition cursor-pointer flex items-center gap-2.5">
             <i class="bi bi-file-earmark-bar-graph text-base shrink-0"></i>
             <span class="nav-label truncate">Balance</span>
           </button>
-          <button type="button" data-view="sheets" title="Historial / Sheets" class="nav-btn hidden w-full px-3 py-2.5 rounded-xl text-sm transition cursor-pointer flex items-center gap-2.5">
-            <i class="bi bi-table text-base shrink-0"></i>
-            <span class="nav-label truncate">Historial / Sheets</span>
+          <button type="button" data-view="domiciliario" title="Domicilios" class="nav-btn hidden w-full px-3 py-2.5 rounded-xl text-sm transition cursor-pointer flex items-center gap-2.5">
+            <i class="bi bi-truck text-base shrink-0"></i>
+            <span class="nav-label truncate">Domicilios</span>
           </button>
         </nav>
       </div>
@@ -394,12 +396,23 @@
         <button
           id="btnAdminAjustar"
           type="button"
-          data-action="open-config"
+          data-view="jornada"
           title="Jornada del día"
-          class="hidden candelaria-btn-secondary w-full px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer flex items-center gap-2"
+          class="nav-btn hidden candelaria-btn-secondary w-full px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer flex items-center gap-2"
         >
           <i class="bi bi-gear-wide-connected text-sm shrink-0"></i>
           <span class="nav-label truncate">Jornada del día</span>
+        </button>
+
+        <button
+          id="btnAdminReiniciar"
+          type="button"
+          data-action="request-reset-system"
+          title="Reiniciar Sistema"
+          class="hidden bg-amber-950/80 hover:bg-amber-900 text-amber-200 border border-amber-500/35 w-full px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer flex items-center gap-2"
+        >
+          <i class="bi bi-arrow-counterclockwise text-sm shrink-0"></i>
+          <span class="nav-label truncate">Reiniciar Sistema</span>
         </button>
 
         <button
@@ -414,9 +427,99 @@
       </div>
     </aside>
 
-    <!-- ÁREA CENTRAL CON SCROLL INDEPENDIENTE -->
-    <main class="no-print flex-1 min-w-0 h-full overflow-y-auto px-4 sm:px-6 py-6">
+    <!-- ÁREA CENTRAL CON FONDO DE INGREDIENTES OPACADO -->
+    <main class="no-print candelaria-main-bg flex-1 min-w-0 h-full overflow-y-auto px-4 sm:px-6 pt-8 pb-8">
       <div class="max-w-6xl w-full mx-auto">
+
+        <!-- VISTA 0: JORNADA DEL DÍA + CONFIGURACIÓN DE VOZ (EN EL MAIN) -->
+        <section id="view-jornada" class="app-view hidden space-y-6">
+          <div class="candelaria-card rounded-3xl p-6 sm:p-8 max-w-3xl mx-auto shadow-2xl space-y-6">
+            <div class="text-center border-b border-[#2b4d16]/80 pb-4">
+              <i class="bi bi-gear-wide-connected text-4xl text-[#e5c100] block mb-1"></i>
+              <h2 id="modalTitle" class="text-2xl sm:text-3xl font-black text-[#e5c100]">Jornada del día</h2>
+              <p id="modalSubtitle" class="text-[#c4d0b8] text-sm mt-1">
+                Configura el inventario inicial, bases de domiciliarios y la voz de cocina. Al guardar, pasarás directo a Alistamiento.
+              </p>
+            </div>
+
+            <div class="space-y-5">
+              <div>
+                <span class="text-xs font-extrabold uppercase tracking-wider text-[#e5c100] block mb-2">1. Inventario Inicial de Pasteles ($22.000 c/u)</span>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div class="candelaria-surface p-4 rounded-2xl text-center">
+                    <label for="initPollo" class="font-bold text-[#f4f4e6] text-sm block mb-1.5">🍗 Pollo</label>
+                    <input type="number" id="initPollo" value="40" min="0" class="candelaria-input w-full text-center text-xl font-extrabold rounded-xl py-2 text-[#e5c100] focus:outline-none" />
+                  </div>
+                  <div class="candelaria-surface p-4 rounded-2xl text-center">
+                    <label for="initCerdo" class="font-bold text-[#f4f4e6] text-sm block mb-1.5">🐷 Cerdo</label>
+                    <input type="number" id="initCerdo" value="35" min="0" class="candelaria-input w-full text-center text-xl font-extrabold rounded-xl py-2 text-[#e5c100] focus:outline-none" />
+                  </div>
+                  <div class="candelaria-surface p-4 rounded-2xl text-center">
+                    <label for="initMixto" class="font-bold text-[#f4f4e6] text-sm block mb-1.5">🔥 Mixto</label>
+                    <input type="number" id="initMixto" value="25" min="0" class="candelaria-input w-full text-center text-xl font-extrabold rounded-xl py-2 text-[#e5c100] focus:outline-none" />
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <span class="text-xs font-extrabold uppercase tracking-wider text-[#e5c100] block mb-2">2. Base en Efectivo por Domiciliario ($)</span>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div class="candelaria-surface p-4 rounded-2xl">
+                    <label for="initBaseMateo" class="font-bold text-[#f4f4e6] text-xs block mb-1.5">🧢 Base Mateo ($)</label>
+                    <input type="number" id="initBaseMateo" value="50000" min="0" step="1000" class="candelaria-input w-full rounded-xl px-3.5 py-2.5 text-lg font-extrabold text-[#e5c100] focus:outline-none" />
+                  </div>
+                  <div class="candelaria-surface p-4 rounded-2xl">
+                    <label for="initBaseRafael" class="font-bold text-[#f4f4e6] text-xs block mb-1.5">🪖 Base Rafael ($)</label>
+                    <input type="number" id="initBaseRafael" value="50000" min="0" step="1000" class="candelaria-input w-full rounded-xl px-3.5 py-2.5 text-lg font-extrabold text-[#e5c100] focus:outline-none" />
+                  </div>
+                </div>
+              </div>
+
+              <!-- CONFIGURACIÓN DE VOZ MOVIDA AQUÍ -->
+              <div class="candelaria-surface p-4 rounded-2xl space-y-3">
+                <span class="text-xs font-extrabold uppercase tracking-wider text-[#e5c100] block">3. Configuración de Voz en Cocina (Español)</span>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                  <div class="sm:col-span-2">
+                    <label for="voiceSelect" class="text-xs font-bold text-[#c4d0b8] block mb-1">Voz de lectura</label>
+                    <select
+                      id="voiceSelect"
+                      aria-label="Seleccionar voz en español"
+                      class="voice-select candelaria-input w-full rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-bold text-[#f4f4e6] focus:outline-none cursor-pointer"
+                    >
+                      <option value="">Español (Automática)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="voiceSpeedSelect" class="text-xs font-bold text-[#c4d0b8] block mb-1">Velocidad</label>
+                    <select
+                      id="voiceSpeedSelect"
+                      aria-label="Velocidad de voz"
+                      class="voice-select candelaria-input w-full rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-bold text-[#f4f4e6] focus:outline-none cursor-pointer"
+                    >
+                      <option value="lenta">Lenta</option>
+                      <option value="normal" selected>Normal</option>
+                      <option value="rapida">Rápida</option>
+                    </select>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  data-action="preview-voice"
+                  class="candelaria-btn-secondary px-4 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer inline-flex items-center gap-2"
+                >
+                  <i class="bi bi-volume-up-fill text-[#e5c100]"></i>
+                  <span>Probar Voz en Español</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="pt-2">
+              <button type="button" data-action="save-inventory" class="candelaria-btn-primary w-full font-black py-4 px-6 rounded-2xl text-base transition cursor-pointer">
+                <i class="bi bi-check-circle-fill mr-1"></i> Iniciar / Actualizar Jornada e Ir a Alistamiento
+              </button>
+            </div>
+          </div>
+        </section>
 
         <!-- VISTA 1: ALISTAMIENTO / COCINA -->
         <section id="view-cocina" class="app-view hidden space-y-6">
@@ -442,7 +545,7 @@
           <div id="kitchenStage" class="kitchen-stage kitchen-stage--idle rounded-3xl p-6 sm:p-10 min-h-[380px] flex flex-col items-center justify-center text-center shadow-2xl"></div>
         </section>
 
-        <!-- VISTA 2: NUEVO PEDIDO + LISTA RÁPIDA INFERIOR -->
+        <!-- VISTA 2: PEDIDOS + TABLA UNIFICADA CON BUSCADOR Y DETALLE DE SELECCIÓN -->
         <section id="view-pedidos" class="app-view hidden space-y-6">
           <div class="candelaria-card rounded-3xl p-6 sm:p-8 shadow-xl">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#2b4d16]/80 pb-4 mb-6">
@@ -548,21 +651,257 @@
             </form>
           </div>
 
-          <!-- RESUMEN DE PEDIDOS Y ESTADOS DEBAJO DEL FORMULARIO -->
+          <!-- PANEL UNIFICADO INFERIOR: BUSCADOR, DETALLE DEL PEDIDO SELECCIONADO Y TABLA -->
           <div class="candelaria-card rounded-3xl p-5 sm:p-6 shadow-xl space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#2b4d16]/80 pb-3">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div>
-                <h3 class="text-lg sm:text-xl font-black text-[#e5c100]">Pedidos Registrados y Estados</h3>
-                <p class="text-xs text-[#c4d0b8]">Vista rápida del estado de cada orden. Para cancelar o buscar en detalle usa <strong>Historial / Sheets</strong>.</p>
+                <h3 class="text-xl sm:text-2xl font-black text-[#a7e068] flex items-center gap-2">
+                  <i class="bi bi-table"></i>
+                  <span>Pedidos Registrados y Gestión</span>
+                </h3>
+                <p class="text-xs sm:text-sm text-[#c4d0b8]">Haz clic sobre cualquier pedido de la tabla para ver su resumen, editarlo, imprimir ticket o cancelarlo.</p>
               </div>
-              <span id="pedidosQuickCount" class="candelaria-surface text-xs font-extrabold text-[#a7e068] px-3 py-1 rounded-full">0 pedidos</span>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <select id="historyFilterMode" class="candelaria-input rounded-xl px-3 py-2 text-xs sm:text-sm font-bold focus:outline-none">
+                  <option value="hoy">📅 Hoy (Jornada Actual)</option>
+                  <option value="fecha">🗓️ Fecha Específica</option>
+                  <option value="todo">📚 Todo el Historial</option>
+                </select>
+
+                <input type="date" id="historyFilterDate" class="hidden candelaria-input rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-[#e5c100] focus:outline-none" />
+
+                <button type="button" data-action="export-excel" class="candelaria-btn-primary font-extrabold px-4 py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer shrink-0">
+                  <i class="bi bi-download mr-1"></i> Descargar Excel (.xlsx)
+                </button>
+
+                <button type="button" data-action="simulate-sheets" class="bg-[#5b8c2a] hover:bg-[#6ba333] text-[#f4f4e6] font-extrabold px-4 py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer shrink-0">
+                  <i class="bi bi-plus-circle mr-1"></i> Simular Pedido
+                </button>
+              </div>
             </div>
 
-            <div id="pedidosQuickList" class="space-y-2.5"></div>
+            <!-- BUSCADOR EN TIEMPO REAL -->
+            <div class="relative">
+              <i class="bi bi-search text-[#b8c4ab] absolute left-3.5 top-1/2 -translate-y-1/2 text-sm pointer-events-none"></i>
+              <input
+                type="search"
+                id="sheetsSearchInput"
+                placeholder="Buscar pedido por ID, nombre del cliente, teléfono, dirección, domiciliario o estado..."
+                class="candelaria-input w-full rounded-xl pl-10 pr-4 py-2.5 text-xs sm:text-sm font-semibold focus:outline-none"
+              />
+            </div>
+
+            <!-- RESUMEN DEL PEDIDO SELECCIONADO -->
+            <div id="selectedOrderCard" class="hidden candelaria-surface border-2 border-[#e5c100]/60 rounded-2xl p-4 sm:p-5 space-y-3"></div>
+
+            <div class="overflow-x-auto rounded-2xl border border-[#2b4d16]/80">
+              <table class="w-full text-left border-collapse text-xs whitespace-nowrap">
+                <thead>
+                  <tr class="bg-[#071105] text-[#e6edd9] border-b border-[#2b4d16] font-extrabold uppercase">
+                    <th class="py-3 px-3">ID</th>
+                    <th class="py-3 px-3">FECHA</th>
+                    <th class="py-3 px-3">CLIENTE</th>
+                    <th class="py-3 px-3"><i class="bi bi-truck"></i></th>
+                    <th class="py-3 px-3 text-center">🐷</th>
+                    <th class="py-3 px-3 text-center">🐔</th>
+                    <th class="py-3 px-3 text-center">🍖🍗</th>
+                    <th class="py-3 px-3 text-center">TOTAL</th>
+                    <th class="py-3 px-3">DIRECCIÓN</th>
+                    <th class="py-3 px-3">TELÉFONO</th>
+                    <th class="py-3 px-3">ESTADO</th>
+                    <th class="py-3 px-3">VALOR</th>
+                    <th class="py-3 px-3">PAGO</th>
+                    <th class="py-3 px-3">ESTADO COMPRA</th>
+                    <th class="py-3 px-3">OBSERVACIÓN</th>
+                  </tr>
+                </thead>
+                <tbody id="sheetsTableBody" class="divide-y divide-[#1f3b10]/80 bg-[#0c1a08]/65"></tbody>
+              </table>
+            </div>
           </div>
         </section>
 
-        <!-- VISTA 3: DOMICILIARIO -->
+        <!-- VISTA 3: COSTOS OPERATIVOS Y GASTOS OPERACIONALES -->
+        <section id="view-costos" class="app-view hidden space-y-6">
+          <div class="candelaria-card rounded-3xl p-6 sm:p-8 shadow-xl space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#2b4d16]/80 pb-4">
+              <div>
+                <h2 class="text-2xl font-black text-[#e5c100] flex items-center gap-2">
+                  <i class="bi bi-cash-coin"></i>
+                  <span>Costos Operativos y Gastos Operacionales</span>
+                </h2>
+                <p class="text-sm text-[#c4d0b8]">El total de esta tabla alimenta automáticamente el Balance y la Meta de Costos.</p>
+              </div>
+              <div class="candelaria-surface border-[#e5c100]/45 px-4 py-2 rounded-2xl text-right">
+                <span class="text-xs text-[#b8c4ab] block">Total Costos y Gastos</span>
+                <span id="costosTotalDisplay" class="text-2xl font-black text-red-400">$0</span>
+              </div>
+            </div>
+
+            <form id="costForm" class="space-y-4">
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                <div>
+                  <label for="costFecha" class="block text-xs font-bold uppercase text-[#c4d0b8] mb-1">FECHA *</label>
+                  <input type="date" id="costFecha" required class="candelaria-input w-full rounded-xl px-3 py-2.5 text-sm font-bold focus:outline-none" />
+                </div>
+                <div>
+                  <label for="costCategoria" class="block text-xs font-bold uppercase text-[#c4d0b8] mb-1">CATEGORIA *</label>
+                  <select id="costCategoria" required class="candelaria-input w-full rounded-xl px-3 py-2.5 text-sm font-bold focus:outline-none">
+                    <option value="Materia Prima / Ingredientes">Materia Prima / Ingredientes</option>
+                    <option value="Personal / Mano de Obra">Personal / Mano de Obra</option>
+                    <option value="Logística / Entrega">Logística / Entrega</option>
+                    <option value="Empaque y Suministros">Empaque y Suministros</option>
+                    <option value="Marketing / Publicidad">Marketing / Publicidad</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="costItem" class="block text-xs font-bold uppercase text-[#c4d0b8] mb-1">ITEM *</label>
+                  <input type="text" id="costItem" required placeholder="Ej: Pechuga, Bijao, Auxiliar..." class="candelaria-input w-full rounded-xl px-3 py-2.5 text-sm focus:outline-none" />
+                </div>
+                <div>
+                  <label for="costValor" class="block text-xs font-bold uppercase text-[#c4d0b8] mb-1">VALOR ($) *</label>
+                  <input type="number" id="costValor" required min="1" step="100" placeholder="0" class="candelaria-input w-full rounded-xl px-3 py-2.5 text-sm font-extrabold text-[#e5c100] focus:outline-none" />
+                </div>
+                <div>
+                  <label for="costDescripcion" class="block text-xs font-bold uppercase text-[#c4d0b8] mb-1">DESCRIPCION</label>
+                  <input type="text" id="costDescripcion" placeholder="Detalle o proveedor..." class="candelaria-input w-full rounded-xl px-3 py-2.5 text-sm focus:outline-none" />
+                </div>
+              </div>
+
+              <button type="submit" class="candelaria-btn-primary font-black py-3 px-6 rounded-xl text-sm transition cursor-pointer">
+                <i class="bi bi-plus-circle-fill mr-1"></i> Agregar Registro de Costo / Gasto
+              </button>
+            </form>
+
+            <div class="overflow-x-auto rounded-2xl border border-[#2b4d16]/80">
+              <table class="w-full text-left border-collapse text-xs whitespace-nowrap">
+                <thead>
+                  <tr class="bg-[#071105] text-[#e6edd9] border-b border-[#2b4d16] font-extrabold uppercase">
+                    <th class="py-3 px-3">FECHA</th>
+                    <th class="py-3 px-3">CATEGORIA</th>
+                    <th class="py-3 px-3">ITEM</th>
+                    <th class="py-3 px-3">VALOR</th>
+                    <th class="py-3 px-3">DESCRIPCION</th>
+                    <th class="py-3 px-3 text-center">ACCIÓN</th>
+                  </tr>
+                </thead>
+                <tbody id="costsTableBody" class="divide-y divide-[#1f3b10]/80 bg-[#0c1a08]/65"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VISTA 4: BALANCE FINANCIERO, ESTADO DE RESULTADOS Y CUADRE DE CAJA (SOLO ADMIN) -->
+        <section id="view-balance" class="app-view hidden space-y-6">
+          <div class="candelaria-card border-[#e5c100]/35 rounded-3xl p-6 sm:p-8 shadow-xl space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#2b4d16]/80 pb-5">
+              <div>
+                <span class="bg-[#e5c100]/15 text-[#e5c100] border border-[#e5c100]/40 text-xs font-extrabold px-2.5 py-0.5 rounded-md">PANEL EXCLUSIVO ADMIN</span>
+                <h2 class="text-2xl sm:text-3xl font-black text-white mt-1 flex items-center gap-2">
+                  <i class="bi bi-file-earmark-bar-graph text-[#e5c100]"></i>
+                  <span>Balance y Utilidad del Día</span>
+                </h2>
+                <p id="balScopeSubtitle" class="text-sm text-[#c4d0b8]">Cruce en tiempo real de ventas, costos operativos, efectivo y transferencias por domiciliario.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <button type="button" data-action="export-excel" class="bg-[#5b8c2a] hover:bg-[#6ba333] text-[#f4f4e6] font-extrabold px-4 py-2.5 rounded-xl text-sm transition cursor-pointer">
+                  <i class="bi bi-download mr-1"></i> Exportar Excel (.xlsx)
+                </button>
+                <button type="button" data-view="costos" class="nav-btn candelaria-btn-secondary text-[#e5c100] font-bold px-4 py-2.5 rounded-xl text-sm transition cursor-pointer">
+                  <i class="bi bi-cash-coin mr-1"></i> Ver Costos
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div class="candelaria-surface rounded-2xl p-4">
+                <span class="text-xs font-bold uppercase text-[#b8c4ab] block">Ventas Brutas (Pasteles)</span>
+                <span id="balVentasPasteles" class="text-2xl font-black text-[#f4f4e6] mt-1 block">$0</span>
+                <span id="balDetallePasteles" class="text-xs text-[#b8c4ab] mt-1 block">0 pasteles vendidos</span>
+              </div>
+
+              <div class="candelaria-surface rounded-2xl p-4">
+                <span class="text-xs font-bold uppercase text-[#b8c4ab] block">Costos Producción y Operación</span>
+                <span id="balCostoProduccion" class="text-2xl font-black text-red-400 mt-1 block">$0</span>
+                <span id="balPuntoEquilibrioInfo" class="text-xs text-[#b8c4ab] mt-1 block">Meta: 0 pasteles</span>
+              </div>
+
+              <div id="balCardUtilidad" class="candelaria-surface border-2 rounded-2xl p-4">
+                <span class="text-xs font-bold uppercase text-[#b8c4ab] block">Utilidad Neta Real (Cobrada)</span>
+                <span id="balUtilidadNeta" class="text-2xl font-black text-[#e5c100] mt-1 block">$0</span>
+                <span id="balEstadoUtilidad" class="text-xs font-bold text-[#e5c100] mt-1 block">Pendiente cubrir costo</span>
+              </div>
+
+              <div class="candelaria-surface rounded-2xl p-4">
+                <span class="text-xs font-bold uppercase text-[#b8c4ab] block">Total Facturado (Inc. Domis y Debe)</span>
+                <span id="balTotalGeneral" class="text-2xl font-black text-[#a7e068] mt-1 block">$0</span>
+                <span id="balTotalDomicilios" class="text-xs text-[#b8c4ab] mt-1 block">Domicilios: $0</span>
+              </div>
+            </div>
+
+            <!-- ESTADO DE RESULTADOS SOLICITADO -->
+            <div class="candelaria-surface rounded-2xl p-5 sm:p-6 space-y-3 border border-[#6f9b32]/40">
+              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#2b4d16]/80 pb-3">
+                <h3 class="text-lg sm:text-xl font-black text-[#e5c100] flex items-center gap-2">
+                  <i class="bi bi-receipt-cutoff"></i>
+                  <span>Estado de Resultados</span>
+                </h3>
+                <span class="text-xs font-bold text-[#b8c4ab]">Excluye pedidos cancelados</span>
+              </div>
+
+              <div id="estadoResultadosBody" class="space-y-2 text-sm"></div>
+            </div>
+
+            <!-- TARJETAS DE EFECTIVO, TRANSFERENCIA Y PENDIENTES POR COBRAR -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div class="candelaria-surface border-[#6f9b32]/45 rounded-2xl p-4 flex items-center justify-between">
+                <div>
+                  <span class="text-xs font-bold text-[#b8c4ab] uppercase block">💵 Ventas en Efectivo (Pagado)</span>
+                  <span id="balTotalEfectivo" class="text-xl font-black text-[#a7e068]">$0</span>
+                </div>
+                <span class="text-2xl">💵</span>
+              </div>
+
+              <div class="candelaria-surface border-sky-400/35 rounded-2xl p-4 flex items-center justify-between">
+                <div>
+                  <span class="text-xs font-bold text-[#b8c4ab] uppercase block">🏦 Ventas Transferencia (Pagado)</span>
+                  <span id="balTotalTransferencia" class="text-xl font-black text-sky-300">$0</span>
+                </div>
+                <span class="text-2xl">📲</span>
+              </div>
+
+              <div class="candelaria-surface border-[#e5c100]/40 rounded-2xl p-4 flex items-center justify-between">
+                <div>
+                  <span class="text-xs font-bold text-[#b8c4ab] uppercase block">⏳ Pendientes por Cobrar (Debe)</span>
+                  <span id="balTotalDebe" class="text-xl font-black text-[#e5c100]">$0</span>
+                </div>
+                <span class="text-2xl">🧾</span>
+              </div>
+            </div>
+
+            <div>
+              <h3 class="text-lg font-extrabold text-[#f4f4e6] mb-3 flex items-center gap-2">
+                <i class="bi bi-truck text-[#e5c100]"></i>
+                <span>Cuadre de Caja por Domiciliario</span>
+              </h3>
+              <div id="balDriversGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+            </div>
+
+            <!-- BOTÓN FINAL DE CIERRE DE CUADRE DE CAJA E IMPRESIÓN DEL DÍA -->
+            <div class="pt-4 border-t border-[#2b4d16]/80 flex flex-col sm:flex-row items-center justify-between gap-4">
+              <p class="text-xs sm:text-sm text-[#c4d0b8]">
+                Verifica que el efectivo entregado por cada domiciliario coincida y cierra la jornada imprimiendo el Balance y Estado de Resultados del día.
+              </p>
+              <button type="button" data-action="close-cash-and-print" class="candelaria-btn-primary w-full sm:w-auto font-black py-3.5 px-6 rounded-2xl text-sm sm:text-base transition cursor-pointer shrink-0 flex items-center justify-center gap-2">
+                <i class="bi bi-printer-fill"></i>
+                <span>Cerrar Cuadre de Caja e Imprimir Balance del Día</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- VISTA 5: DOMICILIARIO -->
         <section id="view-domiciliario" class="app-view hidden space-y-6">
           <div id="driverLogin" class="candelaria-card rounded-3xl p-8 max-w-xl mx-auto text-center space-y-6 shadow-xl">
             <i class="bi bi-truck text-5xl text-[#e5c100] block"></i>
@@ -621,178 +960,11 @@
           </div>
         </section>
 
-        <!-- VISTA 4: HISTORIAL Y TABLA GOOGLE SHEETS (BD) -->
-        <section id="view-sheets" class="app-view hidden space-y-4">
-          <div class="candelaria-card rounded-3xl p-5 sm:p-6 shadow-xl space-y-4">
-            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-              <div>
-                <h2 class="text-xl sm:text-2xl font-black text-[#a7e068] flex items-center gap-2">
-                  <i class="bi bi-table"></i>
-                  <span>Historial de Ventas &amp; Base de Datos (Sheets)</span>
-                </h2>
-                <p class="text-xs sm:text-sm text-[#c4d0b8]">Busca por ID, cliente o teléfono, filtra por fecha, cancela con motivo y exporta a Excel (.xlsx).</p>
-              </div>
-
-              <div class="flex flex-wrap items-center gap-2">
-                <select id="historyFilterMode" class="candelaria-input rounded-xl px-3 py-2 text-xs sm:text-sm font-bold focus:outline-none">
-                  <option value="hoy">📅 Hoy (Jornada Actual)</option>
-                  <option value="fecha">🗓️ Fecha Específica</option>
-                  <option value="todo">📚 Todo el Historial</option>
-                </select>
-
-                <input type="date" id="historyFilterDate" class="hidden candelaria-input rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-[#e5c100] focus:outline-none" />
-
-                <button type="button" data-action="export-excel" class="candelaria-btn-primary font-extrabold px-4 py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer shrink-0">
-                  <i class="bi bi-download mr-1"></i> Descargar Excel (.xlsx)
-                </button>
-
-                <button type="button" data-action="simulate-sheets" class="bg-[#5b8c2a] hover:bg-[#6ba333] text-[#f4f4e6] font-extrabold px-4 py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer shrink-0">
-                  <i class="bi bi-plus-circle mr-1"></i> Simular Registro Sheets
-                </button>
-              </div>
-            </div>
-
-            <!-- BUSCADOR EN TIEMPO REAL -->
-            <div class="relative">
-              <i class="bi bi-search text-[#b8c4ab] absolute left-3.5 top-1/2 -translate-y-1/2 text-sm pointer-events-none"></i>
-              <input
-                type="search"
-                id="sheetsSearchInput"
-                placeholder="Buscar pedido por ID, nombre del cliente, teléfono, dirección, domiciliario o estado..."
-                class="candelaria-input w-full rounded-xl pl-10 pr-4 py-2.5 text-xs sm:text-sm font-semibold focus:outline-none"
-              />
-            </div>
-
-            <div class="overflow-x-auto rounded-2xl border border-[#2b4d16]/80">
-              <table class="w-full text-left border-collapse text-xs whitespace-nowrap">
-                <thead>
-                  <tr class="bg-[#071105] text-[#e6edd9] border-b border-[#2b4d16] font-extrabold uppercase">
-                    <th class="py-3 px-3">ID</th>
-                    <th class="py-3 px-3">FECHA PEDIDO</th>
-                    <th class="py-3 px-3">CLIENTE</th>
-                    <th class="py-3 px-3"><i class="bi bi-truck"></i></th>
-                    <th class="py-3 px-3 text-center">🐷</th>
-                    <th class="py-3 px-3 text-center">🐔</th>
-                    <th class="py-3 px-3 text-center">🍖🍗</th>
-                    <th class="py-3 px-3 text-center">TOTAL PEDIDO</th>
-                    <th class="py-3 px-3">DIRECCIÓN</th>
-                    <th class="py-3 px-3">TELEFONO</th>
-                    <th class="py-3 px-3">ESTADO PEDIDO</th>
-                    <th class="py-3 px-3">VALOR</th>
-                    <th class="py-3 px-3">MEDIO DE PAGO</th>
-                    <th class="py-3 px-3">ESTADO COMPRA</th>
-                    <th class="py-3 px-3">OBSERVACIÓN / CANCELACIÓN</th>
-                    <th class="py-3 px-3 text-center">ACCIÓN</th>
-                  </tr>
-                </thead>
-                <tbody id="sheetsTableBody" class="divide-y divide-[#1f3b10]/80 bg-[#0c1a08]/65"></tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-
-        <!-- VISTA 5: BALANCE FINANCIERO, ESTADO DE RESULTADOS Y CUADRE DE CAJA (SOLO ADMIN) -->
-        <section id="view-balance" class="app-view hidden space-y-6">
-          <div class="candelaria-card border-[#e5c100]/35 rounded-3xl p-6 sm:p-8 shadow-xl space-y-6">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#2b4d16]/80 pb-5">
-              <div>
-                <span class="bg-[#e5c100]/15 text-[#e5c100] border border-[#e5c100]/40 text-xs font-extrabold px-2.5 py-0.5 rounded-md">PANEL EXCLUSIVO ADMIN</span>
-                <h2 class="text-2xl sm:text-3xl font-black text-white mt-1 flex items-center gap-2">
-                  <i class="bi bi-file-earmark-bar-graph text-[#e5c100]"></i>
-                  <span>Balance y Utilidad del Día</span>
-                </h2>
-                <p id="balScopeSubtitle" class="text-sm text-[#c4d0b8]">Cruce en tiempo real de ventas, costos de producción, efectivo y transferencias por domiciliario.</p>
-              </div>
-              <div class="flex flex-wrap items-center gap-2 shrink-0">
-                <button type="button" data-action="export-excel" class="bg-[#5b8c2a] hover:bg-[#6ba333] text-[#f4f4e6] font-extrabold px-4 py-2.5 rounded-xl text-sm transition cursor-pointer">
-                  <i class="bi bi-download mr-1"></i> Exportar Excel (.xlsx)
-                </button>
-                <button type="button" data-action="open-config" class="candelaria-btn-secondary text-[#e5c100] font-bold px-4 py-2.5 rounded-xl text-sm transition cursor-pointer">
-                  <i class="bi bi-gear-wide-connected mr-1"></i> Jornada del día
-                </button>
-              </div>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div class="candelaria-surface rounded-2xl p-4">
-                <span class="text-xs font-bold uppercase text-[#b8c4ab] block">Ventas Brutas (Pasteles)</span>
-                <span id="balVentasPasteles" class="text-2xl font-black text-[#f4f4e6] mt-1 block">$0</span>
-                <span id="balDetallePasteles" class="text-xs text-[#b8c4ab] mt-1 block">0 pasteles vendidos</span>
-              </div>
-
-              <div class="candelaria-surface rounded-2xl p-4">
-                <span class="text-xs font-bold uppercase text-[#b8c4ab] block">Costo de Producción</span>
-                <span id="balCostoProduccion" class="text-2xl font-black text-red-400 mt-1 block">$0</span>
-                <span id="balPuntoEquilibrioInfo" class="text-xs text-[#b8c4ab] mt-1 block">Meta: 0 pasteles</span>
-              </div>
-
-              <div id="balCardUtilidad" class="candelaria-surface border-2 rounded-2xl p-4">
-                <span class="text-xs font-bold uppercase text-[#b8c4ab] block">Utilidad Neta del Día</span>
-                <span id="balUtilidadNeta" class="text-2xl font-black text-[#e5c100] mt-1 block">$0</span>
-                <span id="balEstadoUtilidad" class="text-xs font-bold text-[#e5c100] mt-1 block">Pendiente cubrir costo</span>
-              </div>
-
-              <div class="candelaria-surface rounded-2xl p-4">
-                <span class="text-xs font-bold uppercase text-[#b8c4ab] block">Total Recaudado (Inc. Domis)</span>
-                <span id="balTotalGeneral" class="text-2xl font-black text-[#a7e068] mt-1 block">$0</span>
-                <span id="balTotalDomicilios" class="text-xs text-[#b8c4ab] mt-1 block">Domicilios: $0</span>
-              </div>
-            </div>
-
-            <!-- ESTADO DE RESULTADOS -->
-            <div class="candelaria-surface rounded-2xl p-5 sm:p-6 space-y-3 border border-[#6f9b32]/40">
-              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#2b4d16]/80 pb-3">
-                <h3 class="text-lg sm:text-xl font-black text-[#e5c100] flex items-center gap-2">
-                  <i class="bi bi-receipt-cutoff"></i>
-                  <span>Estado de Resultados</span>
-                </h3>
-                <span class="text-xs font-bold text-[#b8c4ab]">Pedidos válidos (excluye cancelados)</span>
-              </div>
-
-              <div id="estadoResultadosBody" class="space-y-2 text-sm"></div>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div class="candelaria-surface border-[#6f9b32]/45 rounded-2xl p-4 flex items-center justify-between">
-                <div>
-                  <span class="text-xs font-bold text-[#b8c4ab] uppercase block">💵 Ventas en Efectivo (Pagado)</span>
-                  <span id="balTotalEfectivo" class="text-xl font-black text-[#a7e068]">$0</span>
-                </div>
-                <span class="text-2xl">💵</span>
-              </div>
-
-              <div class="candelaria-surface border-sky-400/35 rounded-2xl p-4 flex items-center justify-between">
-                <div>
-                  <span class="text-xs font-bold text-[#b8c4ab] uppercase block">🏦 Ventas Transferencia (Pagado)</span>
-                  <span id="balTotalTransferencia" class="text-xl font-black text-sky-300">$0</span>
-                </div>
-                <span class="text-2xl">📲</span>
-              </div>
-
-              <div class="candelaria-surface border-[#e5c100]/40 rounded-2xl p-4 flex items-center justify-between">
-                <div>
-                  <span class="text-xs font-bold text-[#b8c4ab] uppercase block">⏳ Pendiente por Cobrar (Debe)</span>
-                  <span id="balTotalDebe" class="text-xl font-black text-[#e5c100]">$0</span>
-                </div>
-                <span class="text-2xl">🧾</span>
-              </div>
-            </div>
-
-            <div>
-              <h3 class="text-lg font-extrabold text-[#f4f4e6] mb-3 flex items-center gap-2">
-                <i class="bi bi-truck text-[#e5c100]"></i>
-                <span>Cuadre de Caja por Domiciliario</span>
-              </h3>
-              <div id="balDriversGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
-            </div>
-          </div>
-        </section>
-
       </div>
     </main>
   </div>
 
-  <!-- TICKET DE COMANDA PARA IMPRESIÓN LÁSER (2 COLUMNAS, SIN # DE ORDEN) -->
+  <!-- ÁREA DE IMPRESIÓN (TICKET DE COMANDA O REPORTE DE BALANCE DEL DÍA) -->
   <div id="ticketPrintArea" class="ticket-print-area" aria-hidden="true"></div>
 
   <script src="script.js"></script>
