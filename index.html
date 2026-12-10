@@ -3,32 +3,44 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sistema de Pedidos &amp; Cocina - Pasteles</title>
+  <title>Candelaria Sabor y Sazón — Sistema de Pedidos &amp; Cocina</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600;1,700&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <link rel="stylesheet" href="styles.css" />
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col selection:bg-amber-500 selection:text-slate-950">
+<body class="candelaria-body min-h-screen flex flex-col selection:bg-amber-400 selection:text-[#14280e]">
 
   <!-- TOAST NOTIFICATION CONTAINER -->
   <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
 
   <!-- MODAL DE INICIO DE SESIÓN -->
-  <div id="roleSelectModal" class="fixed inset-0 bg-slate-950/95 backdrop-blur-md z-50 flex items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl space-y-6">
-      <div class="text-center">
-        <span class="text-5xl block mb-2">🔐</span>
-        <h1 class="text-2xl sm:text-3xl font-black text-amber-400">Iniciar Sesión</h1>
-        <p class="text-slate-400 text-sm mt-1">Selecciona tu usuario e ingresa la clave de acceso.</p>
+  <div id="roleSelectModal" class="fixed inset-0 bg-[#0b1608]/95 backdrop-blur-md z-50 flex items-center justify-center p-4">
+    <div class="candelaria-card rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl space-y-6">
+      <div class="text-center flex flex-col items-center">
+        <!-- Marca Candelaria Sabor y Sazón (puedes cambiar por <img src="logo.png" alt="Candelaria Sabor y Sazón" class="w-24 h-24 object-contain mb-2" />) -->
+        <div class="candelaria-brand-badge mb-3" aria-hidden="true">
+          <svg viewBox="0 0 120 120" class="w-16 h-16">
+            <rect x="28" y="14" width="64" height="72" rx="26" fill="none" stroke="#f4f4e6" stroke-width="3" />
+            <circle cx="76" cy="34" r="11" fill="none" stroke="#e5c100" stroke-width="2.5" />
+            <path d="M34 74 L60 44 L86 74" fill="none" stroke="#f4f4e6" stroke-width="3" stroke-linejoin="round" />
+            <path d="M44 74 C44 86, 76 86, 76 74 Z" fill="none" stroke="#e5c100" stroke-width="2.5" />
+            <path d="M56 66 Q53 60 56 55 M60 66 Q63 60 60 55 M64 66 Q61 60 64 55" fill="none" stroke="#f4f4e6" stroke-width="2" stroke-linecap="round" />
+            <path d="M20 82 Q42 74 60 90 Q40 96 20 82 Z" fill="#4e7a27" stroke="#f4f4e6" stroke-width="2" />
+            <path d="M100 82 Q78 74 60 90 Q80 96 100 82 Z" fill="#4e7a27" stroke="#f4f4e6" stroke-width="2" />
+          </svg>
+        </div>
+        <span class="text-[11px] font-extrabold uppercase tracking-[0.22em] text-[#e5c100]">Est. 2013 • Sabor y Sazón</span>
+        <h1 class="candelaria-script text-4xl sm:text-5xl text-[#f4f4e6] mt-0.5 leading-none">Candelaria</h1>
+        <p class="text-[#d7decb] text-sm mt-2">Selecciona tu usuario e ingresa la clave de acceso.</p>
       </div>
 
       <form id="loginForm" class="space-y-4">
         <div>
-          <label for="loginUser" class="block text-sm font-bold text-slate-300 mb-1.5">Usuario</label>
-          <select id="loginUser" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-slate-100 font-bold focus:outline-none focus:border-amber-500">
+          <label for="loginUser" class="block text-sm font-bold text-[#e7edd9] mb-1.5">Usuario</label>
+          <select id="loginUser" class="candelaria-input w-full rounded-xl px-4 py-3 font-bold focus:outline-none">
             <option value="admin">👑 Admin</option>
             <option value="cocina">📺 Cocina</option>
             <option value="pedidos">📝 Pedidos</option>
@@ -37,11 +49,11 @@
         </div>
 
         <div>
-          <label for="loginPass" class="block text-sm font-bold text-slate-300 mb-1.5">Clave de Acceso</label>
-          <input type="password" id="loginPass" required placeholder="Ingresa tu clave..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-slate-100 font-bold focus:outline-none focus:border-amber-500" />
+          <label for="loginPass" class="block text-sm font-bold text-[#e7edd9] mb-1.5">Clave de Acceso</label>
+          <input type="password" id="loginPass" required placeholder="Ingresa tu clave..." class="candelaria-input w-full rounded-xl px-4 py-3 font-bold focus:outline-none" />
         </div>
 
-        <button type="submit" class="w-full bg-amber-500 hover:bg-amber-400 active:scale-[0.99] text-slate-950 font-extrabold py-3.5 px-6 rounded-xl text-base transition shadow-lg shadow-amber-500/20 cursor-pointer">
+        <button type="submit" class="candelaria-btn-primary w-full font-extrabold py-3.5 px-6 rounded-xl text-base transition cursor-pointer">
           🔓 Ingresar al Sistema
         </button>
       </form>
@@ -49,18 +61,18 @@
   </div>
 
   <!-- MODAL DE CONFIRMACIÓN PARA CERRAR SESIÓN -->
-  <div id="confirmLogoutRoleModal" class="hidden fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center">
+  <div id="confirmLogoutRoleModal" class="hidden fixed inset-0 bg-[#0b1608]/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="candelaria-card rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center">
       <span class="text-4xl block mb-2">🚪</span>
-      <h3 class="text-xl font-extrabold text-amber-400">¿Cerrar Sesión?</h3>
-      <p class="text-slate-300 text-sm mt-2">
+      <h3 class="text-xl font-extrabold text-[#e5c100]">¿Cerrar Sesión?</h3>
+      <p class="text-[#d7decb] text-sm mt-2">
         Estás conectado como <strong id="confirmCurrentRoleLabel" class="text-white"></strong>. ¿Confirmas que deseas salir?
       </p>
       <div class="grid grid-cols-2 gap-3 mt-6">
-        <button type="button" data-action="cancel-logout" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold py-2.5 px-4 rounded-xl text-sm transition cursor-pointer">
+        <button type="button" data-action="cancel-logout" class="candelaria-btn-secondary font-bold py-2.5 px-4 rounded-xl text-sm transition cursor-pointer">
           Cancelar
         </button>
-        <button type="button" data-action="confirm-logout" class="bg-red-500 hover:bg-red-400 text-white font-extrabold py-2.5 px-4 rounded-xl text-sm transition cursor-pointer">
+        <button type="button" data-action="confirm-logout" class="bg-red-600 hover:bg-red-500 text-white font-extrabold py-2.5 px-4 rounded-xl text-sm transition cursor-pointer">
           Sí, salir
         </button>
       </div>
@@ -68,24 +80,24 @@
   </div>
 
   <!-- MODAL DE INVENTARIO AGOTADO / VENTA TOTAL (DESCARTABLE PARA VER BALANCE) -->
-  <div id="soldOutModal" class="hidden fixed inset-0 bg-slate-950/90 backdrop-blur-md z-50 flex items-center justify-center p-4">
-    <div class="bg-slate-900 border-2 border-amber-400 rounded-3xl max-w-lg w-full p-8 sm:p-10 shadow-2xl shadow-amber-500/20 text-center space-y-5">
+  <div id="soldOutModal" class="hidden fixed inset-0 bg-[#0b1608]/90 backdrop-blur-md z-50 flex items-center justify-center p-4">
+    <div class="candelaria-card border-2 border-[#e5c100] rounded-3xl max-w-lg w-full p-8 sm:p-10 shadow-2xl text-center space-y-5">
       <div class="text-6xl animate-bounce">🙌🎉</div>
-      <span class="inline-block bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-black uppercase tracking-widest px-3.5 py-1 rounded-full">
+      <span class="inline-block bg-[#4e7a27]/35 text-[#e6f4d7] border border-[#6f9b32]/60 text-xs font-black uppercase tracking-widest px-3.5 py-1 rounded-full">
         Inventario en 0 • Venta Total
       </span>
-      <h2 class="text-3xl sm:text-4xl font-black text-amber-400 leading-tight">
+      <h2 class="text-3xl sm:text-4xl font-black text-[#e5c100] leading-tight">
         ¡Venta total, la gloria es para Dios!
       </h2>
-      <p class="text-slate-300 text-sm sm:text-base">
+      <p class="text-[#d7decb] text-sm sm:text-base">
         Se agotó el stock disponible. El registro de nuevos pedidos está pausado, pero puedes cerrar este aviso y continuar operando o revisar el balance y los cuadres de caja.
       </p>
-      <div id="soldOutSummary" class="bg-slate-950 border border-slate-800 rounded-2xl p-4 grid grid-cols-2 gap-3 text-left text-sm"></div>
+      <div id="soldOutSummary" class="candelaria-surface rounded-2xl p-4 grid grid-cols-2 gap-3 text-left text-sm"></div>
       <div class="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-        <button type="button" data-action="dismiss-sold-out" class="w-full sm:w-auto flex-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black py-3 px-5 rounded-xl text-sm transition cursor-pointer shadow-lg shadow-emerald-500/20">
+        <button type="button" data-action="dismiss-sold-out" class="w-full sm:w-auto flex-1 bg-[#5b8c2a] hover:bg-[#6ba333] text-[#f4f4e6] font-black py-3 px-5 rounded-xl text-sm transition cursor-pointer shadow-lg">
           📊 Cerrar y Ver Balance / Operación
         </button>
-        <button type="button" data-action="restart-production" class="w-full sm:w-auto bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 font-bold py-3 px-4 rounded-xl text-xs transition cursor-pointer">
+        <button type="button" data-action="restart-production" class="w-full sm:w-auto candelaria-btn-secondary font-bold py-3 px-4 rounded-xl text-xs transition cursor-pointer">
           🔄 Nueva Tanda
         </button>
       </div>
@@ -93,18 +105,18 @@
   </div>
 
   <!-- MODAL DE CONFIRMACIÓN PARA CAMBIAR DE DOMICILIARIO -->
-  <div id="confirmDriverModal" class="hidden fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center">
+  <div id="confirmDriverModal" class="hidden fixed inset-0 bg-[#0b1608]/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="candelaria-card rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center">
       <span class="text-4xl block mb-2">🔄</span>
-      <h3 class="text-xl font-extrabold text-amber-400">¿Cambiar de Repartidor?</h3>
-      <p class="text-slate-300 text-sm mt-2">
+      <h3 class="text-xl font-extrabold text-[#e5c100]">¿Cambiar de Repartidor?</h3>
+      <p class="text-[#d7decb] text-sm mt-2">
         Actualmente estás conectado como <strong id="confirmCurrentDriver" class="text-white"></strong>. ¿Estás seguro de que deseas salir y cambiar de perfil?
       </p>
       <div class="grid grid-cols-2 gap-3 mt-6">
-        <button type="button" data-action="cancel-driver-change" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold py-2.5 px-4 rounded-xl text-sm transition cursor-pointer">
+        <button type="button" data-action="cancel-driver-change" class="candelaria-btn-secondary font-bold py-2.5 px-4 rounded-xl text-sm transition cursor-pointer">
           Cancelar
         </button>
-        <button type="button" data-action="confirm-driver-change" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold py-2.5 px-4 rounded-xl text-sm transition cursor-pointer">
+        <button type="button" data-action="confirm-driver-change" class="candelaria-btn-primary font-extrabold py-2.5 px-4 rounded-xl text-sm transition cursor-pointer">
           Sí, cambiar
         </button>
       </div>
@@ -112,18 +124,18 @@
   </div>
 
   <!-- MODAL DE CONFIRMACIÓN PARA DEVOLVER PEDIDO A LA COLA -->
-  <div id="confirmReturnQueueModal" class="hidden fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center">
+  <div id="confirmReturnQueueModal" class="hidden fixed inset-0 bg-[#0b1608]/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="candelaria-card rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center">
       <span class="text-4xl block mb-2">↩️</span>
-      <h3 class="text-xl font-extrabold text-amber-400">¿Devolver Pedido a Cola?</h3>
-      <p class="text-slate-300 text-sm mt-2">
+      <h3 class="text-xl font-extrabold text-[#e5c100]">¿Devolver Pedido a Cola?</h3>
+      <p class="text-[#d7decb] text-sm mt-2">
         El pedido <strong id="confirmReturnOrderId" class="text-white"></strong> se quitará de tu reparto y volverá a la cola de cocina.
       </p>
       <div class="grid grid-cols-2 gap-3 mt-6">
-        <button type="button" data-action="cancel-return-queue" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold py-2.5 px-4 rounded-xl text-sm transition cursor-pointer">
+        <button type="button" data-action="cancel-return-queue" class="candelaria-btn-secondary font-bold py-2.5 px-4 rounded-xl text-sm transition cursor-pointer">
           Cancelar
         </button>
-        <button type="button" data-action="confirm-return-queue" class="bg-red-500 hover:bg-red-400 text-white font-extrabold py-2.5 px-4 rounded-xl text-sm transition cursor-pointer">
+        <button type="button" data-action="confirm-return-queue" class="bg-red-600 hover:bg-red-500 text-white font-extrabold py-2.5 px-4 rounded-xl text-sm transition cursor-pointer">
           Sí, devolver
         </button>
       </div>
@@ -131,79 +143,84 @@
   </div>
 
   <!-- MODAL INICIAL / AJUSTE DE INVENTARIO, COSTOS Y BASE DOMICILIARIOS (SOLO ADMIN) -->
-  <div id="invModal" class="hidden fixed inset-0 bg-slate-950/90 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-6 sm:p-8 shadow-2xl my-auto">
+  <div id="invModal" class="hidden fixed inset-0 bg-[#0b1608]/90 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="candelaria-card rounded-2xl max-w-lg w-full p-6 sm:p-8 shadow-2xl my-auto">
       <div class="flex items-center gap-3 mb-2">
         <span class="text-3xl">👑</span>
-        <h2 id="modalTitle" class="text-2xl font-extrabold text-amber-400">Apertura del Día (Admin)</h2>
+        <h2 id="modalTitle" class="text-2xl font-extrabold text-[#e5c100]">Apertura del Día (Admin)</h2>
       </div>
-      <p id="modalSubtitle" class="text-slate-400 text-sm mb-5">
+      <p id="modalSubtitle" class="text-[#b8c4ab] text-sm mb-5">
         Configura el inventario inicial, el costo de producción del día y la base en efectivo de cada domiciliario.
       </p>
 
       <div class="space-y-4">
         <div>
-          <span class="text-xs font-extrabold uppercase tracking-wider text-amber-400 block mb-2">1. Inventario Inicial de Pasteles ($22.000 c/u)</span>
+          <span class="text-xs font-extrabold uppercase tracking-wider text-[#e5c100] block mb-2">1. Inventario Inicial de Pasteles ($22.000 c/u)</span>
           <div class="grid grid-cols-3 gap-2.5">
-            <div class="bg-slate-950/70 p-3 rounded-xl border border-slate-800 text-center">
-              <label for="initPollo" class="font-bold text-slate-100 text-xs block mb-1">🍗 Pollo</label>
-              <input type="number" id="initPollo" value="40" min="0" class="w-full text-center text-lg font-extrabold bg-slate-900 border border-slate-700 rounded-lg py-1.5 text-amber-400 focus:outline-none focus:border-amber-500" />
+            <div class="candelaria-surface p-3 rounded-xl text-center">
+              <label for="initPollo" class="font-bold text-[#f4f4e6] text-xs block mb-1">🍗 Pollo</label>
+              <input type="number" id="initPollo" value="40" min="0" class="candelaria-input w-full text-center text-lg font-extrabold rounded-lg py-1.5 text-[#e5c100] focus:outline-none" />
             </div>
-            <div class="bg-slate-950/70 p-3 rounded-xl border border-slate-800 text-center">
-              <label for="initCerdo" class="font-bold text-slate-100 text-xs block mb-1">🐷 Cerdo</label>
-              <input type="number" id="initCerdo" value="35" min="0" class="w-full text-center text-lg font-extrabold bg-slate-900 border border-slate-700 rounded-lg py-1.5 text-amber-400 focus:outline-none focus:border-amber-500" />
+            <div class="candelaria-surface p-3 rounded-xl text-center">
+              <label for="initCerdo" class="font-bold text-[#f4f4e6] text-xs block mb-1">🐷 Cerdo</label>
+              <input type="number" id="initCerdo" value="35" min="0" class="candelaria-input w-full text-center text-lg font-extrabold rounded-lg py-1.5 text-[#e5c100] focus:outline-none" />
             </div>
-            <div class="bg-slate-950/70 p-3 rounded-xl border border-slate-800 text-center">
-              <label for="initMixto" class="font-bold text-slate-100 text-xs block mb-1">🔥 Mixto</label>
-              <input type="number" id="initMixto" value="25" min="0" class="w-full text-center text-lg font-extrabold bg-slate-900 border border-slate-700 rounded-lg py-1.5 text-amber-400 focus:outline-none focus:border-amber-500" />
+            <div class="candelaria-surface p-3 rounded-xl text-center">
+              <label for="initMixto" class="font-bold text-[#f4f4e6] text-xs block mb-1">🔥 Mixto</label>
+              <input type="number" id="initMixto" value="25" min="0" class="candelaria-input w-full text-center text-lg font-extrabold rounded-lg py-1.5 text-[#e5c100] focus:outline-none" />
             </div>
           </div>
         </div>
 
-        <div class="bg-slate-950/70 p-3.5 rounded-xl border border-slate-800">
-          <label for="initCostoProduccion" class="text-xs font-extrabold uppercase tracking-wider text-amber-400 block mb-1.5">2. Costo Total de Producción del Día ($)</label>
-          <input type="number" id="initCostoProduccion" value="880000" min="0" step="1000" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-lg font-black text-emerald-400 focus:outline-none focus:border-amber-500" />
-          <span class="text-xs text-slate-400 mt-1 block">Se calculará automáticamente el punto de equilibrio en pasteles.</span>
+        <div class="candelaria-surface p-3.5 rounded-xl">
+          <label for="initCostoProduccion" class="text-xs font-extrabold uppercase tracking-wider text-[#e5c100] block mb-1.5">2. Costo Total de Producción del Día ($)</label>
+          <input type="number" id="initCostoProduccion" value="880000" min="0" step="1000" class="candelaria-input w-full rounded-xl px-4 py-2.5 text-lg font-black text-[#a7e068] focus:outline-none" />
+          <span class="text-xs text-[#b8c4ab] mt-1 block">Se calculará automáticamente el punto de equilibrio en pasteles.</span>
         </div>
 
         <div>
-          <span class="text-xs font-extrabold uppercase tracking-wider text-amber-400 block mb-2">3. Base en Efectivo por Domiciliario ($)</span>
+          <span class="text-xs font-extrabold uppercase tracking-wider text-[#e5c100] block mb-2">3. Base en Efectivo por Domiciliario ($)</span>
           <div class="grid grid-cols-2 gap-3">
-            <div class="bg-slate-950/70 p-3 rounded-xl border border-slate-800">
-              <label for="initBaseMateo" class="font-bold text-slate-100 text-xs block mb-1">🧢 Base Mateo ($)</label>
-              <input type="number" id="initBaseMateo" value="50000" min="0" step="1000" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-base font-extrabold text-amber-400 focus:outline-none focus:border-amber-500" />
+            <div class="candelaria-surface p-3 rounded-xl">
+              <label for="initBaseMateo" class="font-bold text-[#f4f4e6] text-xs block mb-1">🧢 Base Mateo ($)</label>
+              <input type="number" id="initBaseMateo" value="50000" min="0" step="1000" class="candelaria-input w-full rounded-lg px-3 py-2 text-base font-extrabold text-[#e5c100] focus:outline-none" />
             </div>
-            <div class="bg-slate-950/70 p-3 rounded-xl border border-slate-800">
-              <label for="initBaseRafael" class="font-bold text-slate-100 text-xs block mb-1">🪖 Base Rafael ($)</label>
-              <input type="number" id="initBaseRafael" value="50000" min="0" step="1000" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-base font-extrabold text-amber-400 focus:outline-none focus:border-amber-500" />
+            <div class="candelaria-surface p-3 rounded-xl">
+              <label for="initBaseRafael" class="font-bold text-[#f4f4e6] text-xs block mb-1">🪖 Base Rafael ($)</label>
+              <input type="number" id="initBaseRafael" value="50000" min="0" step="1000" class="candelaria-input w-full rounded-lg px-3 py-2 text-base font-extrabold text-[#e5c100] focus:outline-none" />
             </div>
           </div>
         </div>
       </div>
 
-      <button type="button" data-action="save-inventory" class="mt-6 w-full bg-amber-500 hover:bg-amber-400 active:scale-[0.99] text-slate-950 font-extrabold py-3.5 px-6 rounded-xl text-base transition shadow-lg shadow-amber-500/20 cursor-pointer">
+      <button type="button" data-action="save-inventory" class="candelaria-btn-primary mt-6 w-full font-extrabold py-3.5 px-6 rounded-xl text-base transition cursor-pointer">
         🔊 Guardar Configuración e Iniciar
       </button>
     </div>
   </div>
 
   <!-- BARRA SUPERIOR FIJA -->
-  <header class="sticky top-0 z-40 bg-slate-900/95 backdrop-blur border-b border-slate-800 shadow-lg">
+  <header class="sticky top-0 z-40 candelaria-header backdrop-blur shadow-lg">
     <div class="max-w-7xl mx-auto px-4 py-3 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
       <div class="flex flex-wrap items-center gap-2">
-        <div id="pillPollo" class="stock-pill bg-slate-950 border border-slate-800 px-3 py-1.5 rounded-full flex items-center gap-1.5 text-xs sm:text-sm font-bold">
+        <div class="flex items-center gap-2 pr-2 mr-1 border-r border-[#3a6220]/70">
+          <span class="candelaria-script text-2xl text-[#f4f4e6] leading-none">Candelaria</span>
+          <span class="hidden sm:inline text-[10px] font-extrabold uppercase tracking-widest text-[#e5c100] bg-[#e5c100]/10 border border-[#e5c100]/30 px-2 py-0.5 rounded-full">Sabor y Sazón</span>
+        </div>
+
+        <div id="pillPollo" class="stock-pill candelaria-surface px-3 py-1.5 rounded-full flex items-center gap-1.5 text-xs sm:text-sm font-bold">
           <span>🍗 Pollo:</span>
-          <span id="stockPollo" class="text-amber-400 text-sm sm:text-base font-black">0</span>
+          <span id="stockPollo" class="text-[#e5c100] text-sm sm:text-base font-black">0</span>
         </div>
 
-        <div id="pillCerdo" class="stock-pill bg-slate-950 border border-slate-800 px-3 py-1.5 rounded-full flex items-center gap-1.5 text-xs sm:text-sm font-bold">
+        <div id="pillCerdo" class="stock-pill candelaria-surface px-3 py-1.5 rounded-full flex items-center gap-1.5 text-xs sm:text-sm font-bold">
           <span>🐷 Cerdo:</span>
-          <span id="stockCerdo" class="text-amber-400 text-sm sm:text-base font-black">0</span>
+          <span id="stockCerdo" class="text-[#e5c100] text-sm sm:text-base font-black">0</span>
         </div>
 
-        <div id="pillMixto" class="stock-pill bg-slate-950 border border-slate-800 px-3 py-1.5 rounded-full flex items-center gap-1.5 text-xs sm:text-sm font-bold">
+        <div id="pillMixto" class="stock-pill candelaria-surface px-3 py-1.5 rounded-full flex items-center gap-1.5 text-xs sm:text-sm font-bold">
           <span>🔥 Mixto:</span>
-          <span id="stockMixto" class="text-amber-400 text-sm sm:text-base font-black">0</span>
+          <span id="stockMixto" class="text-[#e5c100] text-sm sm:text-base font-black">0</span>
         </div>
 
         <div id="pillEquilibrio" class="eq-pill eq-pill--pending px-3 py-1.5 rounded-full flex items-center gap-1.5 text-xs sm:text-sm font-extrabold">
@@ -212,11 +229,11 @@
           <span id="textoEquilibrio" class="font-black">0 / 0</span>
         </div>
 
-        <button id="btnSoldOutBanner" type="button" data-action="reopen-sold-out" class="hidden bg-emerald-600/25 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/40 px-3 py-1.5 rounded-full text-xs font-extrabold transition cursor-pointer">
+        <button id="btnSoldOutBanner" type="button" data-action="reopen-sold-out" class="hidden bg-[#4e7a27]/40 hover:bg-[#4e7a27]/60 text-[#e8f6d8] border border-[#6f9b32]/60 px-3 py-1.5 rounded-full text-xs font-extrabold transition cursor-pointer">
           🙌 Venta Total (Ver Aviso)
         </button>
 
-        <button id="btnAdminAjustar" type="button" data-action="open-config" title="Configurar inventario, costos y bases" class="hidden bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer">
+        <button id="btnAdminAjustar" type="button" data-action="open-config" title="Configurar inventario, costos y bases" class="hidden candelaria-btn-secondary px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer">
           ⚙️ Config. Día
         </button>
       </div>
@@ -237,7 +254,7 @@
         <button type="button" data-view="sheets" class="nav-btn hidden px-3 py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer flex items-center gap-1.5">
           <span>📊</span> <span>Historial / Sheets</span>
         </button>
-        <button type="button" data-action="request-logout" class="bg-red-950/70 hover:bg-red-900 text-red-200 border border-red-500/30 px-3 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer flex items-center gap-1.5 ml-1">
+        <button type="button" data-action="request-logout" class="bg-red-950/80 hover:bg-red-900 text-red-200 border border-red-500/35 px-3 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer flex items-center gap-1.5 ml-1">
           <span>🚪</span> <span>Salir</span>
         </button>
       </nav>
@@ -250,21 +267,21 @@
     <!-- VISTA 1: ALISTAMIENTO / COCINA -->
     <section id="view-cocina" class="app-view hidden space-y-6">
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-        <div class="bg-slate-900 border-l-4 border-blue-500 rounded-2xl p-4 shadow">
-          <span class="text-xs font-bold uppercase text-slate-400 block">En Cola</span>
-          <span id="countCola" class="text-3xl font-black text-blue-400 mt-1 block">0</span>
+        <div class="candelaria-card border-l-4 border-l-sky-400 rounded-2xl p-4 shadow">
+          <span class="text-xs font-bold uppercase text-[#b8c4ab] block">En Cola</span>
+          <span id="countCola" class="text-3xl font-black text-sky-300 mt-1 block">0</span>
         </div>
-        <div class="bg-slate-900 border-l-4 border-amber-500 rounded-2xl p-4 shadow">
-          <span class="text-xs font-bold uppercase text-slate-400 block">Listos Cocina</span>
-          <span id="countListos" class="text-3xl font-black text-amber-400 mt-1 block">0</span>
+        <div class="candelaria-card border-l-4 border-l-[#e5c100] rounded-2xl p-4 shadow">
+          <span class="text-xs font-bold uppercase text-[#b8c4ab] block">Listos Cocina</span>
+          <span id="countListos" class="text-3xl font-black text-[#e5c100] mt-1 block">0</span>
         </div>
-        <div class="bg-slate-900 border-l-4 border-purple-500 rounded-2xl p-4 shadow">
-          <span class="text-xs font-bold uppercase text-slate-400 block">En Reparto</span>
-          <span id="countReparto" class="text-3xl font-black text-purple-400 mt-1 block">0</span>
+        <div class="candelaria-card border-l-4 border-l-amber-500 rounded-2xl p-4 shadow">
+          <span class="text-xs font-bold uppercase text-[#b8c4ab] block">En Reparto</span>
+          <span id="countReparto" class="text-3xl font-black text-amber-300 mt-1 block">0</span>
         </div>
-        <div class="bg-slate-900 border-l-4 border-emerald-500 rounded-2xl p-4 shadow">
-          <span class="text-xs font-bold uppercase text-slate-400 block">Entregados</span>
-          <span id="countEntregados" class="text-3xl font-black text-emerald-400 mt-1 block">0</span>
+        <div class="candelaria-card border-l-4 border-l-[#6f9b32] rounded-2xl p-4 shadow">
+          <span class="text-xs font-bold uppercase text-[#b8c4ab] block">Entregados</span>
+          <span id="countEntregados" class="text-3xl font-black text-[#a7e068] mt-1 block">0</span>
         </div>
       </div>
 
@@ -273,102 +290,102 @@
 
     <!-- VISTA 2: NUEVO PEDIDO -->
     <section id="view-pedidos" class="app-view hidden space-y-6">
-      <div class="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-xl">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4 mb-6">
+      <div class="candelaria-card rounded-3xl p-6 sm:p-8 shadow-xl">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#34581d]/70 pb-4 mb-6">
           <div>
-            <h2 class="text-2xl font-black text-amber-400">📝 Registrar Nuevo Pedido</h2>
-            <p class="text-sm text-slate-400">Precio unitario: <strong>$22.000</strong> (Pollo, Cerdo o Mixto).</p>
+            <h2 class="text-2xl font-black text-[#e5c100]">📝 Registrar Nuevo Pedido</h2>
+            <p class="text-sm text-[#c4d0b8]">Precio unitario: <strong>$22.000</strong> (Pollo, Cerdo o Mixto).</p>
           </div>
-          <div class="bg-slate-950 border border-emerald-500/40 px-4 py-2 rounded-2xl text-right">
-            <span class="text-xs text-slate-400 block">Total Pedido</span>
-            <span id="formTotalDisplay" class="text-2xl font-black text-emerald-400">$0</span>
+          <div class="candelaria-surface border-[#6f9b32]/60 px-4 py-2 rounded-2xl text-right">
+            <span class="text-xs text-[#b8c4ab] block">Total Pedido</span>
+            <span id="formTotalDisplay" class="text-2xl font-black text-[#a7e068]">$0</span>
           </div>
         </div>
 
         <form id="orderForm" class="space-y-5">
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
-              <label for="cliFechaPedido" class="block text-xs font-bold uppercase text-slate-400 mb-1.5">📅 Fecha Pedido *</label>
-              <input type="date" id="cliFechaPedido" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-slate-100 font-bold focus:outline-none focus:border-amber-500" />
+              <label for="cliFechaPedido" class="block text-xs font-bold uppercase text-[#c4d0b8] mb-1.5">📅 Fecha Pedido *</label>
+              <input type="date" id="cliFechaPedido" required class="candelaria-input w-full rounded-xl px-3.5 py-2.5 font-bold focus:outline-none" />
             </div>
             <div>
-              <label for="cliNombre" class="block text-xs font-bold uppercase text-slate-400 mb-1.5">Nombre del Cliente *</label>
-              <input type="text" id="cliNombre" required placeholder="Ej: María Fernanda Gómez" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-slate-100 focus:outline-none focus:border-amber-500" />
+              <label for="cliNombre" class="block text-xs font-bold uppercase text-[#c4d0b8] mb-1.5">Nombre del Cliente *</label>
+              <input type="text" id="cliNombre" required placeholder="Ej: María Fernanda Gómez" class="candelaria-input w-full rounded-xl px-3.5 py-2.5 focus:outline-none" />
             </div>
             <div>
-              <label for="cliTel" class="block text-xs font-bold uppercase text-slate-400 mb-1.5">Teléfono / WhatsApp *</label>
-              <input type="tel" id="cliTel" required placeholder="Ej: 3001234567" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-slate-100 focus:outline-none focus:border-amber-500" />
+              <label for="cliTel" class="block text-xs font-bold uppercase text-[#c4d0b8] mb-1.5">Teléfono / WhatsApp *</label>
+              <input type="tel" id="cliTel" required placeholder="Ej: 3001234567" class="candelaria-input w-full rounded-xl px-3.5 py-2.5 focus:outline-none" />
             </div>
             <div>
-              <label for="cliDir" class="block text-xs font-bold uppercase text-slate-400 mb-1.5">Dirección y Barrio *</label>
-              <input type="text" id="cliDir" required placeholder="Ej: Cra 15 # 24-10, Pescaíto" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-slate-100 focus:outline-none focus:border-amber-500" />
+              <label for="cliDir" class="block text-xs font-bold uppercase text-[#c4d0b8] mb-1.5">Dirección y Barrio *</label>
+              <input type="text" id="cliDir" required placeholder="Ej: Cra 15 # 24-10, Pescaíto" class="candelaria-input w-full rounded-xl px-3.5 py-2.5 focus:outline-none" />
             </div>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 flex items-center justify-between">
+            <div class="candelaria-surface rounded-2xl p-4 flex items-center justify-between">
               <div>
-                <span class="font-extrabold text-slate-100 block">🐔 Pollo</span>
-                <span class="text-xs text-slate-400">$22.000 c/u</span>
+                <span class="font-extrabold text-[#f4f4e6] block">🐔 Pollo</span>
+                <span class="text-xs text-[#b8c4ab]">$22.000 c/u</span>
               </div>
               <div class="flex items-center gap-2">
-                <button type="button" data-qty-target="cantPollo" data-qty-delta="-1" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 font-black text-lg cursor-pointer">-</button>
-                <input type="number" id="cantPollo" value="0" min="0" class="qty-input w-12 text-center bg-slate-900 border border-slate-700 rounded-lg py-1 font-black text-amber-400" />
-                <button type="button" data-qty-target="cantPollo" data-qty-delta="1" class="w-9 h-9 rounded-xl bg-amber-500 text-slate-950 font-black text-lg cursor-pointer">+</button>
+                <button type="button" data-qty-target="cantPollo" data-qty-delta="-1" class="w-9 h-9 rounded-xl candelaria-btn-secondary font-black text-lg cursor-pointer">-</button>
+                <input type="number" id="cantPollo" value="0" min="0" class="qty-input candelaria-input w-12 text-center rounded-lg py-1 font-black text-[#e5c100]" />
+                <button type="button" data-qty-target="cantPollo" data-qty-delta="1" class="w-9 h-9 rounded-xl candelaria-btn-primary font-black text-lg cursor-pointer">+</button>
               </div>
             </div>
 
-            <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 flex items-center justify-between">
+            <div class="candelaria-surface rounded-2xl p-4 flex items-center justify-between">
               <div>
-                <span class="font-extrabold text-slate-100 block">🐷 Cerdo</span>
-                <span class="text-xs text-slate-400">$22.000 c/u</span>
+                <span class="font-extrabold text-[#f4f4e6] block">🐷 Cerdo</span>
+                <span class="text-xs text-[#b8c4ab]">$22.000 c/u</span>
               </div>
               <div class="flex items-center gap-2">
-                <button type="button" data-qty-target="cantCerdo" data-qty-delta="-1" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 font-black text-lg cursor-pointer">-</button>
-                <input type="number" id="cantCerdo" value="0" min="0" class="qty-input w-12 text-center bg-slate-900 border border-slate-700 rounded-lg py-1 font-black text-amber-400" />
-                <button type="button" data-qty-target="cantCerdo" data-qty-delta="1" class="w-9 h-9 rounded-xl bg-amber-500 text-slate-950 font-black text-lg cursor-pointer">+</button>
+                <button type="button" data-qty-target="cantCerdo" data-qty-delta="-1" class="w-9 h-9 rounded-xl candelaria-btn-secondary font-black text-lg cursor-pointer">-</button>
+                <input type="number" id="cantCerdo" value="0" min="0" class="qty-input candelaria-input w-12 text-center rounded-lg py-1 font-black text-[#e5c100]" />
+                <button type="button" data-qty-target="cantCerdo" data-qty-delta="1" class="w-9 h-9 rounded-xl candelaria-btn-primary font-black text-lg cursor-pointer">+</button>
               </div>
             </div>
 
-            <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 flex items-center justify-between">
+            <div class="candelaria-surface rounded-2xl p-4 flex items-center justify-between">
               <div>
-                <span class="font-extrabold text-slate-100 block">🍖🍗 Mixto</span>
-                <span class="text-xs text-slate-400">$22.000 c/u</span>
+                <span class="font-extrabold text-[#f4f4e6] block">🍖🍗 Mixto</span>
+                <span class="text-xs text-[#b8c4ab]">$22.000 c/u</span>
               </div>
               <div class="flex items-center gap-2">
-                <button type="button" data-qty-target="cantMixto" data-qty-delta="-1" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 font-black text-lg cursor-pointer">-</button>
-                <input type="number" id="cantMixto" value="0" min="0" class="qty-input w-12 text-center bg-slate-900 border border-slate-700 rounded-lg py-1 font-black text-amber-400" />
-                <button type="button" data-qty-target="cantMixto" data-qty-delta="1" class="w-9 h-9 rounded-xl bg-amber-500 text-slate-950 font-black text-lg cursor-pointer">+</button>
+                <button type="button" data-qty-target="cantMixto" data-qty-delta="-1" class="w-9 h-9 rounded-xl candelaria-btn-secondary font-black text-lg cursor-pointer">-</button>
+                <input type="number" id="cantMixto" value="0" min="0" class="qty-input candelaria-input w-12 text-center rounded-lg py-1 font-black text-[#e5c100]" />
+                <button type="button" data-qty-target="cantMixto" data-qty-delta="1" class="w-9 h-9 rounded-xl candelaria-btn-primary font-black text-lg cursor-pointer">+</button>
               </div>
             </div>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
-              <label for="valorDomicilio" class="block text-xs font-bold uppercase text-slate-400 mb-1.5">🛵 Valor Domicilio ($)</label>
-              <input type="number" id="valorDomicilio" value="0" min="0" step="500" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-slate-100 font-bold focus:outline-none focus:border-amber-500" />
+              <label for="valorDomicilio" class="block text-xs font-bold uppercase text-[#c4d0b8] mb-1.5">🛵 Valor Domicilio ($)</label>
+              <input type="number" id="valorDomicilio" value="0" min="0" step="500" class="candelaria-input w-full rounded-xl px-3.5 py-2.5 font-bold focus:outline-none" />
             </div>
             <div>
-              <label for="cliPago" class="block text-xs font-bold uppercase text-slate-400 mb-1.5">💳 Medio de Pago</label>
-              <select id="cliPago" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-slate-100 font-bold focus:outline-none focus:border-amber-500">
+              <label for="cliPago" class="block text-xs font-bold uppercase text-[#c4d0b8] mb-1.5">💳 Medio de Pago</label>
+              <select id="cliPago" class="candelaria-input w-full rounded-xl px-3.5 py-2.5 font-bold focus:outline-none">
                 <option value="Efectivo">💵 Efectivo</option>
                 <option value="Transferencia">🏦 Transferencia</option>
               </select>
             </div>
             <div>
-              <label for="cliEstadoCompra" class="block text-xs font-bold uppercase text-slate-400 mb-1.5">🧾 Estado Compra</label>
-              <select id="cliEstadoCompra" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-slate-100 font-bold focus:outline-none focus:border-amber-500">
+              <label for="cliEstadoCompra" class="block text-xs font-bold uppercase text-[#c4d0b8] mb-1.5">🧾 Estado Compra</label>
+              <select id="cliEstadoCompra" class="candelaria-input w-full rounded-xl px-3.5 py-2.5 font-bold focus:outline-none">
                 <option value="Debe">⏳ Debe</option>
                 <option value="Pagado">✅ Pagado</option>
               </select>
             </div>
             <div>
-              <label for="cliObs" class="block text-xs font-bold uppercase text-slate-400 mb-1.5">📌 Observación</label>
-              <input type="text" id="cliObs" placeholder="Ej: Bastante ají, portería..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-slate-100 focus:outline-none focus:border-amber-500" />
+              <label for="cliObs" class="block text-xs font-bold uppercase text-[#c4d0b8] mb-1.5">📌 Observación</label>
+              <input type="text" id="cliObs" placeholder="Ej: Bastante ají, portería..." class="candelaria-input w-full rounded-xl px-3.5 py-2.5 focus:outline-none" />
             </div>
           </div>
 
-          <button type="submit" id="btnSubmitOrder" class="w-full bg-amber-500 hover:bg-amber-400 active:scale-[0.99] text-slate-950 font-black py-4 px-6 rounded-2xl text-base transition shadow-lg shadow-amber-500/20 cursor-pointer">
+          <button type="submit" id="btnSubmitOrder" class="candelaria-btn-primary w-full font-black py-4 px-6 rounded-2xl text-base transition cursor-pointer">
             ✅ Guardar Pedido y Enviar a Cocina
           </button>
         </form>
@@ -377,36 +394,36 @@
 
     <!-- VISTA 3: DOMICILIARIO -->
     <section id="view-domiciliario" class="app-view hidden space-y-6">
-      <div id="driverLogin" class="bg-slate-900 border border-slate-800 rounded-3xl p-8 max-w-xl mx-auto text-center space-y-6 shadow-xl">
+      <div id="driverLogin" class="candelaria-card rounded-3xl p-8 max-w-xl mx-auto text-center space-y-6 shadow-xl">
         <span class="text-5xl block">🛵</span>
         <div>
-          <h2 class="text-2xl sm:text-3xl font-black text-amber-400">¿Quién inicia ruta?</h2>
-          <p class="text-sm text-slate-400 mt-1">Selecciona tu perfil para tomar pedidos disponibles y gestionar tus entregas.</p>
+          <h2 class="text-2xl sm:text-3xl font-black text-[#e5c100]">¿Quién inicia ruta?</h2>
+          <p class="text-sm text-[#c4d0b8] mt-1">Selecciona tu perfil para tomar pedidos disponibles y gestionar tus entregas.</p>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <button type="button" data-driver="Mateo" class="bg-slate-950 hover:bg-amber-500/15 border-2 border-slate-700 hover:border-amber-500 rounded-2xl p-6 transition cursor-pointer flex flex-col items-center gap-2">
+          <button type="button" data-driver="Mateo" class="candelaria-surface hover:border-[#e5c100] border-2 rounded-2xl p-6 transition cursor-pointer flex flex-col items-center gap-2">
             <span class="text-4xl">🧢</span>
             <span class="text-xl font-black text-white">Mateo</span>
-            <span id="badgeMateo" class="text-xs font-bold text-amber-400 bg-amber-500/10 px-3 py-1 rounded-full">0 en reparto</span>
+            <span id="badgeMateo" class="text-xs font-bold text-[#e5c100] bg-[#e5c100]/15 px-3 py-1 rounded-full">0 en reparto</span>
           </button>
-          <button type="button" data-driver="Rafael" class="bg-slate-950 hover:bg-amber-500/15 border-2 border-slate-700 hover:border-amber-500 rounded-2xl p-6 transition cursor-pointer flex flex-col items-center gap-2">
+          <button type="button" data-driver="Rafael" class="candelaria-surface hover:border-[#e5c100] border-2 rounded-2xl p-6 transition cursor-pointer flex flex-col items-center gap-2">
             <span class="text-4xl">🪖</span>
             <span class="text-xl font-black text-white">Rafael</span>
-            <span id="badgeRafael" class="text-xs font-bold text-amber-400 bg-amber-500/10 px-3 py-1 rounded-full">0 en reparto</span>
+            <span id="badgeRafael" class="text-xs font-bold text-[#e5c100] bg-[#e5c100]/15 px-3 py-1 rounded-full">0 en reparto</span>
           </button>
         </div>
       </div>
 
       <div id="driverPanel" class="hidden space-y-5">
-        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+        <div class="candelaria-card rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-3">
             <span class="text-3xl">🛵</span>
             <div>
-              <span class="text-xs text-slate-400 block">Repartidor Activo</span>
-              <h2 id="driverNameTitle" class="text-xl font-black text-amber-400"></h2>
+              <span class="text-xs text-[#b8c4ab] block">Repartidor Activo</span>
+              <h2 id="driverNameTitle" class="text-xl font-black text-[#e5c100]"></h2>
             </div>
           </div>
-          <button type="button" data-action="request-driver-change" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer">
+          <button type="button" data-action="request-driver-change" class="candelaria-btn-secondary px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer">
             🔄 Cambiar Repartidor
           </button>
         </div>
@@ -414,11 +431,11 @@
         <div class="grid grid-cols-2 gap-3">
           <button id="tabDomiReparto" type="button" data-domi-tab="reparto" class="font-extrabold py-3 px-4 rounded-xl text-sm sm:text-base transition cursor-pointer flex items-center justify-center gap-2">
             <span>🚀 Mis Pedidos en Reparto</span>
-            <span id="countMisRepartos" class="bg-slate-950/50 px-2.5 py-0.5 rounded-full text-xs">0</span>
+            <span id="countMisRepartos" class="bg-[#0b1608]/40 px-2.5 py-0.5 rounded-full text-xs">0</span>
           </button>
           <button id="tabDomiDisponibles" type="button" data-domi-tab="disponibles" class="font-bold py-3 px-4 rounded-xl text-sm sm:text-base transition cursor-pointer flex items-center justify-center gap-2">
             <span>📦 Disponibles para Tomar</span>
-            <span id="countDisponiblesReparto" class="bg-slate-950/50 px-2.5 py-0.5 rounded-full text-xs">0</span>
+            <span id="countDisponiblesReparto" class="bg-[#0b1608]/40 px-2.5 py-0.5 rounded-full text-xs">0</span>
           </button>
         </div>
 
@@ -434,36 +451,36 @@
 
     <!-- VISTA 4: HISTORIAL Y TABLA GOOGLE SHEETS (BD) -->
     <section id="view-sheets" class="app-view hidden space-y-4">
-      <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl space-y-4">
+      <div class="candelaria-card rounded-3xl p-5 sm:p-6 shadow-xl space-y-4">
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
-            <h2 class="text-xl sm:text-2xl font-black text-emerald-400">📊 Historial de Ventas &amp; Base de Datos (Sheets)</h2>
-            <p class="text-xs sm:text-sm text-slate-400">Filtra por fecha o consulta el historial completo y exporta todo a Excel (.xlsx).</p>
+            <h2 class="text-xl sm:text-2xl font-black text-[#a7e068]">📊 Historial de Ventas &amp; Base de Datos (Sheets)</h2>
+            <p class="text-xs sm:text-sm text-[#c4d0b8]">Filtra por fecha o consulta el historial completo y exporta todo a Excel (.xlsx).</p>
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
-            <select id="historyFilterMode" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-slate-100 focus:outline-none focus:border-emerald-500">
+            <select id="historyFilterMode" class="candelaria-input rounded-xl px-3 py-2 text-xs sm:text-sm font-bold focus:outline-none">
               <option value="hoy">📅 Hoy (Jornada Actual)</option>
               <option value="fecha">🗓️ Fecha Específica</option>
               <option value="todo">📚 Todo el Historial</option>
             </select>
 
-            <input type="date" id="historyFilterDate" class="hidden bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-amber-300 focus:outline-none focus:border-emerald-500" />
+            <input type="date" id="historyFilterDate" class="hidden candelaria-input rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-[#e5c100] focus:outline-none" />
 
-            <button type="button" data-action="export-excel" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold px-4 py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer shrink-0">
+            <button type="button" data-action="export-excel" class="candelaria-btn-primary font-extrabold px-4 py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer shrink-0">
               📥 Descargar Excel (.xlsx)
             </button>
 
-            <button type="button" data-action="simulate-sheets" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold px-4 py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer shrink-0">
+            <button type="button" data-action="simulate-sheets" class="bg-[#5b8c2a] hover:bg-[#6ba333] text-[#f4f4e6] font-extrabold px-4 py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer shrink-0">
               ➕ Simular Registro Sheets
             </button>
           </div>
         </div>
 
-        <div class="overflow-x-auto rounded-2xl border border-slate-800">
+        <div class="overflow-x-auto rounded-2xl border border-[#34581d]/80">
           <table class="w-full text-left border-collapse text-xs whitespace-nowrap">
             <thead>
-              <tr class="bg-slate-950 text-slate-300 border-b border-slate-800 font-extrabold uppercase">
+              <tr class="bg-[#0e1d0a] text-[#e6edd9] border-b border-[#34581d] font-extrabold uppercase">
                 <th class="py-3 px-3">ID</th>
                 <th class="py-3 px-3">FECHA PEDIDO</th>
                 <th class="py-3 px-3">CLIENTE</th>
@@ -481,7 +498,7 @@
                 <th class="py-3 px-3">OBSERVACIÓN</th>
               </tr>
             </thead>
-            <tbody id="sheetsTableBody" class="divide-y divide-slate-800/80 bg-slate-900/50"></tbody>
+            <tbody id="sheetsTableBody" class="divide-y divide-[#294717]/70 bg-[#12250d]/60"></tbody>
           </table>
         </div>
       </div>
@@ -489,77 +506,77 @@
 
     <!-- VISTA 5: BALANCE FINANCIERO Y CUADRE DE CAJA (SOLO ADMIN) -->
     <section id="view-balance" class="app-view hidden space-y-6">
-      <div class="bg-slate-900 border border-amber-500/30 rounded-3xl p-6 sm:p-8 shadow-xl space-y-6">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-5">
+      <div class="candelaria-card border-[#e5c100]/35 rounded-3xl p-6 sm:p-8 shadow-xl space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#34581d]/70 pb-5">
           <div>
-            <span class="bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-extrabold px-2.5 py-0.5 rounded-md">PANEL EXCLUSIVO ADMIN</span>
+            <span class="bg-[#e5c100]/15 text-[#e5c100] border border-[#e5c100]/40 text-xs font-extrabold px-2.5 py-0.5 rounded-md">PANEL EXCLUSIVO ADMIN</span>
             <h2 class="text-2xl sm:text-3xl font-black text-white mt-1">💰 Balance y Utilidad del Día</h2>
-            <p id="balScopeSubtitle" class="text-sm text-slate-400">Cruce en tiempo real de ventas, costos de producción, efectivo y transferencias por domiciliario.</p>
+            <p id="balScopeSubtitle" class="text-sm text-[#c4d0b8]">Cruce en tiempo real de ventas, costos de producción, efectivo y transferencias por domiciliario.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2 shrink-0">
-            <button type="button" data-action="export-excel" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold px-4 py-2.5 rounded-xl text-sm transition cursor-pointer">
+            <button type="button" data-action="export-excel" class="bg-[#5b8c2a] hover:bg-[#6ba333] text-[#f4f4e6] font-extrabold px-4 py-2.5 rounded-xl text-sm transition cursor-pointer">
               📥 Exportar Excel (.xlsx)
             </button>
-            <button type="button" data-action="open-config" class="bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 font-bold px-4 py-2.5 rounded-xl text-sm transition cursor-pointer">
+            <button type="button" data-action="open-config" class="candelaria-btn-secondary text-[#e5c100] font-bold px-4 py-2.5 rounded-xl text-sm transition cursor-pointer">
               ⚙️ Editar Costos / Bases
             </button>
           </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4">
-            <span class="text-xs font-bold uppercase text-slate-400 block">Ventas Brutas (Pasteles)</span>
-            <span id="balVentasPasteles" class="text-2xl font-black text-slate-100 mt-1 block">$0</span>
-            <span id="balDetallePasteles" class="text-xs text-slate-400 mt-1 block">0 pasteles vendidos</span>
+          <div class="candelaria-surface rounded-2xl p-4">
+            <span class="text-xs font-bold uppercase text-[#b8c4ab] block">Ventas Brutas (Pasteles)</span>
+            <span id="balVentasPasteles" class="text-2xl font-black text-[#f4f4e6] mt-1 block">$0</span>
+            <span id="balDetallePasteles" class="text-xs text-[#b8c4ab] mt-1 block">0 pasteles vendidos</span>
           </div>
 
-          <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4">
-            <span class="text-xs font-bold uppercase text-slate-400 block">Costo de Producción</span>
+          <div class="candelaria-surface rounded-2xl p-4">
+            <span class="text-xs font-bold uppercase text-[#b8c4ab] block">Costo de Producción</span>
             <span id="balCostoProduccion" class="text-2xl font-black text-red-400 mt-1 block">$0</span>
-            <span id="balPuntoEquilibrioInfo" class="text-xs text-slate-400 mt-1 block">Meta: 0 pasteles</span>
+            <span id="balPuntoEquilibrioInfo" class="text-xs text-[#b8c4ab] mt-1 block">Meta: 0 pasteles</span>
           </div>
 
-          <div id="balCardUtilidad" class="bg-slate-950 border-2 border-slate-800 rounded-2xl p-4">
-            <span class="text-xs font-bold uppercase text-slate-400 block">Utilidad Neta del Día</span>
-            <span id="balUtilidadNeta" class="text-2xl font-black text-amber-400 mt-1 block">$0</span>
-            <span id="balEstadoUtilidad" class="text-xs font-bold text-slate-400 mt-1 block">Pendiente cubrir costo</span>
+          <div id="balCardUtilidad" class="candelaria-surface border-2 rounded-2xl p-4">
+            <span class="text-xs font-bold uppercase text-[#b8c4ab] block">Utilidad Neta del Día</span>
+            <span id="balUtilidadNeta" class="text-2xl font-black text-[#e5c100] mt-1 block">$0</span>
+            <span id="balEstadoUtilidad" class="text-xs font-bold text-[#e5c100] mt-1 block">Pendiente cubrir costo</span>
           </div>
 
-          <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4">
-            <span class="text-xs font-bold uppercase text-slate-400 block">Total Recaudado (Inc. Domis)</span>
-            <span id="balTotalGeneral" class="text-2xl font-black text-emerald-400 mt-1 block">$0</span>
-            <span id="balTotalDomicilios" class="text-xs text-slate-400 mt-1 block">Domicilios: $0</span>
+          <div class="candelaria-surface rounded-2xl p-4">
+            <span class="text-xs font-bold uppercase text-[#b8c4ab] block">Total Recaudado (Inc. Domis)</span>
+            <span id="balTotalGeneral" class="text-2xl font-black text-[#a7e068] mt-1 block">$0</span>
+            <span id="balTotalDomicilios" class="text-xs text-[#b8c4ab] mt-1 block">Domicilios: $0</span>
           </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div class="bg-slate-950/80 border border-emerald-500/30 rounded-2xl p-4 flex items-center justify-between">
+          <div class="candelaria-surface border-[#6f9b32]/45 rounded-2xl p-4 flex items-center justify-between">
             <div>
-              <span class="text-xs font-bold text-slate-400 uppercase block">💵 Ventas en Efectivo</span>
-              <span id="balTotalEfectivo" class="text-xl font-black text-emerald-400">$0</span>
+              <span class="text-xs font-bold text-[#b8c4ab] uppercase block">💵 Ventas en Efectivo</span>
+              <span id="balTotalEfectivo" class="text-xl font-black text-[#a7e068]">$0</span>
             </div>
             <span class="text-2xl">💵</span>
           </div>
 
-          <div class="bg-slate-950/80 border border-blue-500/30 rounded-2xl p-4 flex items-center justify-between">
+          <div class="candelaria-surface border-sky-400/35 rounded-2xl p-4 flex items-center justify-between">
             <div>
-              <span class="text-xs font-bold text-slate-400 uppercase block">🏦 Ventas Transferencia</span>
-              <span id="balTotalTransferencia" class="text-xl font-black text-blue-400">$0</span>
+              <span class="text-xs font-bold text-[#b8c4ab] uppercase block">🏦 Ventas Transferencia</span>
+              <span id="balTotalTransferencia" class="text-xl font-black text-sky-300">$0</span>
             </div>
             <span class="text-2xl">📲</span>
           </div>
 
-          <div class="bg-slate-950/80 border border-amber-500/30 rounded-2xl p-4 flex items-center justify-between">
+          <div class="candelaria-surface border-[#e5c100]/40 rounded-2xl p-4 flex items-center justify-between">
             <div>
-              <span class="text-xs font-bold text-slate-400 uppercase block">⏳ Pendiente por Cobrar (Debe)</span>
-              <span id="balTotalDebe" class="text-xl font-black text-amber-400">$0</span>
+              <span class="text-xs font-bold text-[#b8c4ab] uppercase block">⏳ Pendiente por Cobrar (Debe)</span>
+              <span id="balTotalDebe" class="text-xl font-black text-[#e5c100]">$0</span>
             </div>
             <span class="text-2xl">🧾</span>
           </div>
         </div>
 
         <div>
-          <h3 class="text-lg font-extrabold text-slate-200 mb-3">🛵 Cuadre de Caja por Domiciliario</h3>
+          <h3 class="text-lg font-extrabold text-[#f4f4e6] mb-3">🛵 Cuadre de Caja por Domiciliario</h3>
           <div id="balDriversGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
         </div>
       </div>
