@@ -402,11 +402,13 @@
     font-family: 'Inter', Arial, sans-serif;
   }
 
+  /* Borde punteado exterior como en la segunda imagen */
   .ticket-card {
     width: 100%;
     max-width: 76mm;
     margin: 0 auto;
-    padding: 4px 2px;
+    padding: 10px 10px 8px 10px;
+    border: 1.5px dashed #000000;
     background: #ffffff !important;
     color: #000000 !important;
     box-sizing: border-box;
@@ -429,6 +431,16 @@
     margin: 8px 0;
   }
 
+  /* Nombre centrado */
+  .ticket-customer-block {
+    text-align: center;
+  }
+
+  /* Dirección alineada a la izquierda */
+  .ticket-address-block {
+    text-align: left;
+  }
+
   .ticket-label {
     font-size: 10px;
     font-weight: 800;
@@ -443,6 +455,7 @@
     font-weight: 900;
     line-height: 1.2;
     color: #000000;
+    text-align: center;
     word-break: break-word;
   }
 
@@ -451,6 +464,7 @@
     font-weight: 700;
     line-height: 1.25;
     color: #000000;
+    text-align: left;
     word-break: break-word;
   }
 
@@ -463,22 +477,58 @@
 
   .ticket-col {
     flex: 1;
+    min-width: 0;
   }
 
   .ticket-col--left {
     border-right: 1.5px dashed #000000;
     padding-right: 8px;
+    text-align: left;
+  }
+
+  .ticket-col--right {
+    padding-left: 2px;
+    text-align: left;
   }
 
   .ticket-items-list {
     font-size: 13px;
     font-weight: 800;
-    line-height: 1.35;
+    line-height: 1.45;
+    color: #000000;
+    white-space: pre-line;
+  }
+
+  /* Desglose Sub total / + Domicilio / Total en columna derecha */
+  .ticket-breakdown {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    margin-top: 2px;
     color: #000000;
   }
 
+  .ticket-breakdown-line {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+
+  .ticket-breakdown-line--total {
+    margin-top: 4px;
+    padding-top: 4px;
+    border-top: 1px dashed #000000;
+    font-size: 14px;
+    font-weight: 900;
+    line-height: 1.2;
+  }
+
   .ticket-total-amount {
-    font-size: 17px;
+    font-size: 15px;
     font-weight: 900;
     line-height: 1.2;
     color: #000000;
@@ -488,6 +538,7 @@
     text-align: center;
     font-size: 12px;
     font-weight: 800;
+    font-style: italic;
     margin-top: 8px;
     color: #000000;
   }
