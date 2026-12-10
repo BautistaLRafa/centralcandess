@@ -1,5 +1,13 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
 import {
+  getAuth,
+  signInWithEmailAndPassword,
+  reauthenticateWithCredential,
+  EmailAuthProvider,
+  signOut,
+  onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+import {
   getDatabase,
   ref,
   set,
@@ -10,13 +18,14 @@ import {
 import { firebaseConfig } from "./firebase-config.js";
 
 // =========================================================================
-// CONSTANTES Y ESTADO GLOBAL
+// CONSTANTES, ROLES Y ESTADO GLOBAL
 // =========================================================================
-const PRECIO_PASTEL = 22000;
+const PRECIO_PASTEL_NORMAL = 22000;
+const PRECIO_PASTEL_FAMILIAR = 18000;
 const SABORES = ['pollo', 'cerdo', 'mixto'];
 const REPARTIDORES = ['Mateo', 'Rafael'];
 const LOW_STOCK_THRESHOLD = 5;
-const STORAGE_KEY = 'pasteles_sistema_historial_v2';
+const STORAGE_KEY = 'pasteles_sistema_historial_v3';
 const VOICE_PREF_KEY = 'centralcandess_voz_seleccionada';
 const VOICE_SPEED_KEY = 'centralcandess_voz_velocidad';
 const SIDEBAR_PREF_KEY = 'centralcandess_sidebar_colapsado';
@@ -28,33 +37,31 @@ const VELOCIDADES_VOZ = {
   rapida: { rate: 1.25, label: 'Rápida' }
 };
 
-const CREDENCIALES_USUARIOS = {
+const PERFILES_ROL = {
   admin: {
-    clave: 'Candess',
     nombre: 'Admin',
     vistasPermitidas: ['jornada', 'cocina', 'pedidos', 'costos', 'balance', 'domiciliario'],
     vistaInicial: 'balance'
   },
   operacion: {
-    clave: 'Pastel',
     nombre: 'Cocina y Pedidos',
     vistasPermitidas: ['cocina', 'pedidos', 'jornada'],
     vistaInicial: 'cocina'
   },
   domiciliario: {
-    clave: 'Moto',
     nombre: 'Domicilio',
     vistasPermitidas: ['domiciliario', 'cuadre-domi'],
     vistaInicial: 'domiciliario'
   }
 };
 
-const MUESTRAS_SHEETS = [
-  { cliente: 'Andrés Mendoza', telefono: '3015551234', direccion: 'Cra 19 # 15-40, El Jardín', pollo: 2, cerdo: 1, mixto: 0, domicilio: 4000, medioPago: 'Transferencia', estadoCompra: 'Pagado', obs: 'Con bastante ají' },
-  { cliente: 'Camila Torres', telefono: '3104449876', direccion: 'Calle 14 # 4-20, Centro Histórico', pollo: 0, cerdo: 2, mixto: 2, domicilio: 3000, medioPago: 'Efectivo', estadoCompra: 'Debe', obs: 'Lleva cambio de $100.000' },
-  { cliente: 'Jorge Eliecer Ruiz', telefono: '3208887766', direccion: 'Av. Libertador # 26-15, Mamatoco', pollo: 1, cerdo: 1, mixto: 1, domicilio: 5000, medioPago: 'Efectivo', estadoCompra: 'Debe', obs: 'Tocar timbre apartamento 302' },
-  { cliente: 'Valentina Barros', telefono: '3152223344', direccion: 'Calle 29 # 12-08, Los Ángeles', pollo: 3, cerdo: 0, mixto: 1, domicilio: 4000, medioPago: 'Transferencia', estadoCompra: 'Pagado', obs: '' }
-];
+// Asigna aquí los correos creados en Firebase Authentication a cada rol.
+// Si un correo no aparece aquí, se asigna 'operacion' por defecto.
+const ROLES_POR_CORREO = {
+  'admin@centralcandess.com': 'admin',
+  'operacion@centralcandess.com': 'operacion',
+  'domiciliario@centralcandess.com': 'domiciliario'
+};
 
 const state = {
   inventario: { pollo: 40, cerdo: 35, mixto: 25 },
@@ -77,6 +84,7 @@ const state = {
   pedidoPendienteDevolverId: null,
   pedidoPendienteCancelarId: null,
   valoresJornadaPendientes: null,
+  descuentoFamiliarActivo: false,
   filtroHistorialModo: 'hoy',
   filtroHistorialFecha: '',
   busquedaHistorial: '',
@@ -87,77 +95,161 @@ const state = {
   audioHabilitado: false,
   audioCtx: null,
   vocesDisponibles: [],
-  firebaseReady: false
+  firebaseReady: false,
+  cerrandoSesionManual: false
 };
 
 const dom = {};
+let auth = null;
 let db = null;
 let jornadaRef = null;
 let pedidosRef = null;
 let costosRef = null;
+let unsubJornada = null;
+let unsubPedidos = null;
+let unsubCostos = null;
+
+function resolverRolPorCorreo(email) {
+  if (!email) return 'operacion';
+  const normalizado = String(email).trim().toLowerCase();
+  return ROLES_POR_CORREO[normalizado] || 'operacion';
+}
 
 // =========================================================================
-// FIREBASE REALTIME DATABASE: INICIALIZACIÓN Y SINCRONIZACIÓN EN TIEMPO REAL
+// FIREBASE AUTH + REALTIME DATABASE
 // =========================================================================
+function limpiarListenersBaseDatos() {
+  if (typeof unsubJornada === 'function') { unsubJornada(); unsubJornada = null; }
+  if (typeof unsubPedidos === 'function') { unsubPedidos(); unsubPedidos = null; }
+  if (typeof unsubCostos === 'function') { unsubCostos(); unsubCostos = null; }
+  state.firebaseReady = false;
+}
+
+function suscribirBaseDatos() {
+  if (!db) return;
+  limpiarListenersBaseDatos();
+
+  jornadaRef = ref(db, 'jornada');
+  pedidosRef = ref(db, 'pedidos');
+  costosRef = ref(db, 'costos');
+  state.firebaseReady = true;
+
+  unsubJornada = onValue(jornadaRef, (snap) => {
+    const data = snap.val();
+    if (!data) return;
+    if (data.inventario) state.inventario = { pollo: 0, cerdo: 0, mixto: 0, ...data.inventario };
+    if (typeof data.costoBaseReferencia === 'number') state.costoBaseReferencia = data.costoBaseReferencia;
+    if (data.basesDomiciliarios) state.basesDomiciliarios = { Mateo: 50000, Rafael: 50000, ...data.basesDomiciliarios };
+    if (typeof data.jornadaIniciada === 'boolean') state.jornadaIniciada = data.jornadaIniciada;
+    if (typeof data.avisoVentaTotalMostrado === 'boolean') state.avisoVentaTotalMostrado = data.avisoVentaTotalMostrado;
+    if (typeof data.secuenciaOrden === 'number') state.secuenciaOrden = data.secuenciaOrden;
+    if (typeof data.secuenciaCosto === 'number') state.secuenciaCosto = data.secuenciaCosto;
+
+    guardarHistorialLocalSolo();
+    actualizarBarraInventario();
+    actualizarTodasLasVistas();
+    verificarVentaTotal();
+  }, (err) => {
+    console.warn('Error escuchando jornada en Firebase:', err);
+  });
+
+  unsubPedidos = onValue(pedidosRef, (snap) => {
+    const val = snap.val();
+    const lista = val
+      ? Object.values(val).map((p) => ({
+          ...p,
+          enCamino: Boolean(p.enCamino),
+          listoEnCocina: Boolean(p.listoEnCocina),
+          descuentoFamiliar: Boolean(p.descuentoFamiliar),
+          precioUnitario: nonNegInt(p.precioUnitario, PRECIO_PASTEL_NORMAL)
+        }))
+      : [];
+    lista.sort((a, b) => (a.creadoEn || 0) - (b.creadoEn || 0));
+    state.pedidos = lista;
+
+    guardarHistorialLocalSolo();
+    actualizarBarraInventario();
+    actualizarTodasLasVistas();
+  }, (err) => {
+    console.warn('Error escuchando pedidos en Firebase:', err);
+  });
+
+  unsubCostos = onValue(costosRef, (snap) => {
+    const val = snap.val();
+    state.costos = val ? Object.values(val) : [];
+    guardarHistorialLocalSolo();
+    actualizarBarraInventario();
+    actualizarTodasLasVistas();
+  }, (err) => {
+    console.warn('Error escuchando costos en Firebase:', err);
+  });
+}
+
+function aplicarRolAutenticado(user, esInicioNuevo = false) {
+  const rol = resolverRolPorCorreo(user.email);
+  const configRol = PERFILES_ROL[rol] || PERFILES_ROL.operacion;
+
+  state.usuarioActivo = rol;
+  if (dom.loginPass) dom.loginPass.value = '';
+  setModalVisible('roleSelectModal', false);
+  desbloquearAudio();
+  suscribirBaseDatos();
+
+  const esAdmin = rol === 'admin';
+  if (dom.btnAdminAjustar) dom.btnAdminAjustar.classList.toggle('hidden', !configRol.vistasPermitidas.includes('jornada'));
+  if (dom.btnAdminReiniciar) dom.btnAdminReiniciar.classList.toggle('hidden', !esAdmin);
+
+  document.querySelectorAll('#mainNav .nav-btn').forEach((btn) => {
+    const vistaBtn = btn.getAttribute('data-view');
+    btn.classList.toggle('hidden', !configRol.vistasPermitidas.includes(vistaBtn));
+  });
+
+  if (esInicioNuevo) {
+    if (!state.jornadaIniciada && configRol.vistasPermitidas.includes('jornada')) {
+      precargarFormularioJornada();
+      cambiarVista('jornada');
+      mostrarToast('👋 Configura la Jornada del día para iniciar en Alistamiento.', 'info');
+    } else {
+      cambiarVista(configRol.vistaInicial);
+      mostrarToast(`✅ Bienvenido a CentralCandess, ${configRol.nombre}`, 'success');
+    }
+  } else {
+    const vistaActual = document.querySelector('.app-view:not(.hidden)');
+    const nombreVistaActual = vistaActual ? vistaActual.id.replace('view-', '') : '';
+    if (!configRol.vistasPermitidas.includes(nombreVistaActual)) {
+      cambiarVista(configRol.vistaInicial);
+    } else {
+      actualizarTodasLasVistas();
+    }
+  }
+}
+
 function inicializarFirebase() {
   try {
     if (!firebaseConfig || !firebaseConfig.databaseURL || firebaseConfig.databaseURL.includes('TU_PROYECTO')) {
       mostrarToast('⚠️ Configura firebase-config.js para sincronizar PC y teléfono en tiempo real.', 'warning', 5000);
+      setModalVisible('roleSelectModal', true);
       return;
     }
 
     const app = initializeApp(firebaseConfig);
+    auth = getAuth(app);
     db = getDatabase(app);
-    jornadaRef = ref(db, 'jornada');
-    pedidosRef = ref(db, 'pedidos');
-    costosRef = ref(db, 'costos');
-    state.firebaseReady = true;
 
-    onValue(jornadaRef, (snap) => {
-      const data = snap.val();
-      if (!data) return;
-      if (data.inventario) state.inventario = { pollo: 0, cerdo: 0, mixto: 0, ...data.inventario };
-      if (typeof data.costoBaseReferencia === 'number') state.costoBaseReferencia = data.costoBaseReferencia;
-      if (data.basesDomiciliarios) state.basesDomiciliarios = { Mateo: 50000, Rafael: 50000, ...data.basesDomiciliarios };
-      if (typeof data.jornadaIniciada === 'boolean') state.jornadaIniciada = data.jornadaIniciada;
-      if (typeof data.avisoVentaTotalMostrado === 'boolean') state.avisoVentaTotalMostrado = data.avisoVentaTotalMostrado;
-      if (typeof data.secuenciaOrden === 'number') state.secuenciaOrden = data.secuenciaOrden;
-      if (typeof data.secuenciaCosto === 'number') state.secuenciaCosto = data.secuenciaCosto;
-
-      guardarHistorialLocalSolo();
-      actualizarBarraInventario();
-      actualizarTodasLasVistas();
-      verificarVentaTotal();
-    }, (err) => {
-      console.warn('Error escuchando jornada en Firebase:', err);
-    });
-
-    onValue(pedidosRef, (snap) => {
-      const val = snap.val();
-      const lista = val
-        ? Object.values(val).map((p) => ({ ...p, enCamino: Boolean(p.enCamino), listoEnCocina: Boolean(p.listoEnCocina) }))
-        : [];
-      lista.sort((a, b) => (a.creadoEn || 0) - (b.creadoEn || 0));
-      state.pedidos = lista;
-
-      guardarHistorialLocalSolo();
-      actualizarBarraInventario();
-      actualizarTodasLasVistas();
-    }, (err) => {
-      console.warn('Error escuchando pedidos en Firebase:', err);
-    });
-
-    onValue(costosRef, (snap) => {
-      const val = snap.val();
-      state.costos = val ? Object.values(val) : [];
-      guardarHistorialLocalSolo();
-      actualizarBarraInventario();
-      actualizarTodasLasVistas();
-    }, (err) => {
-      console.warn('Error escuchando costos en Firebase:', err);
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        const eraInicio = state.cerrandoSesionManual || !state.usuarioActivo;
+        state.cerrandoSesionManual = false;
+        aplicarRolAutenticado(user, eraInicio);
+      } else {
+        limpiarListenersBaseDatos();
+        state.usuarioActivo = null;
+        setModalVisible('roleSelectModal', true);
+      }
     });
   } catch (err) {
     console.warn('Firebase no inicializado:', err);
+    setModalVisible('roleSelectModal', true);
   }
 }
 
@@ -189,6 +281,13 @@ function actualizarPedidoFirebase(pedidoId, cambios) {
   });
 }
 
+function eliminarPedidoFirebase(pedidoId) {
+  if (!state.firebaseReady || !db || !pedidoId) return;
+  remove(ref(db, `pedidos/${pedidoId}`)).catch((err) => {
+    console.warn('Error eliminando pedido en Firebase:', err);
+  });
+}
+
 function guardarCostoFirebase(costo) {
   if (!state.firebaseReady || !db || !costo || !costo.id) return;
   set(ref(db, `costos/${costo.id}`), costo).catch((err) => {
@@ -203,25 +302,18 @@ function eliminarCostoFirebase(costId) {
   });
 }
 
-function resetearTodoFirebase() {
-  if (!state.firebaseReady || !db) return;
-  set(ref(db, 'pedidos'), null).catch(() => {});
-  set(ref(db, 'costos'), null).catch(() => {});
-  set(jornadaRef, {
-    inventario: state.inventario,
-    costoBaseReferencia: state.costoBaseReferencia,
-    basesDomiciliarios: state.basesDomiciliarios,
-    jornadaIniciada: state.jornadaIniciada,
-    avisoVentaTotalMostrado: state.avisoVentaTotalMostrado,
-    secuenciaOrden: state.secuenciaOrden,
-    secuenciaCosto: state.secuenciaCosto,
-    actualizadoEn: Date.now()
-  }).catch(() => {});
+// =========================================================================
+// UTILIDADES DE FORMATO, PRECIOS, RELOJ, FECHA, HISTORIAL Y DOM
+// =========================================================================
+function obtenerPrecioPastel(descuentoFamiliar = false) {
+  return descuentoFamiliar ? PRECIO_PASTEL_FAMILIAR : PRECIO_PASTEL_NORMAL;
 }
 
-// =========================================================================
-// UTILIDADES DE FORMATO, RELOJ, FECHA, HISTORIAL Y DOM
-// =========================================================================
+function calcularValorPedido(totalPasteles, domicilioValor = 0, descuentoFamiliar = false) {
+  const unitario = obtenerPrecioPastel(descuentoFamiliar);
+  return (nonNegInt(totalPasteles) * unitario) + nonNegInt(domicilioValor);
+}
+
 function formatMoney(amount) {
   return `$${Math.round(Number(amount) || 0).toLocaleString('es-CO')}`;
 }
@@ -287,12 +379,22 @@ function obtenerFechaHoyISO() {
   return extraerPartesFecha(null).iso;
 }
 
+function obtenerFechaConsultaActivaISO() {
+  if (state.filtroHistorialModo === 'fecha' && state.filtroHistorialFecha) {
+    return state.filtroHistorialFecha;
+  }
+  return obtenerFechaHoyISO();
+}
+
 function establecerFechaHoyPorDefecto() {
   const hoyISO = obtenerFechaHoyISO();
   if (dom.cliFechaPedido) dom.cliFechaPedido.value = hoyISO;
   if (dom.costFecha && !dom.costFecha.value) dom.costFecha.value = hoyISO;
   if (dom.historyFilterDate && !dom.historyFilterDate.value) {
     dom.historyFilterDate.value = hoyISO;
+  }
+  if (dom.balanceFilterDate && !dom.balanceFilterDate.value) {
+    dom.balanceFilterDate.value = hoyISO;
   }
   if (!state.filtroHistorialFecha) {
     state.filtroHistorialFecha = hoyISO;
@@ -342,7 +444,9 @@ function cargarHistorialLocal() {
       if (Array.isArray(saved.pedidos)) {
         state.pedidos = saved.pedidos.map((p) => ({
           ...p,
-          enCamino: Boolean(p.enCamino)
+          enCamino: Boolean(p.enCamino),
+          descuentoFamiliar: Boolean(p.descuentoFamiliar),
+          precioUnitario: nonNegInt(p.precioUnitario, PRECIO_PASTEL_NORMAL)
         }));
       }
       if (Array.isArray(saved.costos)) state.costos = saved.costos;
@@ -385,19 +489,51 @@ function obtenerCostoTotalOperativo(listaCostos = obtenerCostosFiltrados()) {
   return nonNegInt(state.costoBaseReferencia) + costosDetallados;
 }
 
+function sincronizarControlesFiltroConsolidado() {
+  const hoyISO = obtenerFechaHoyISO();
+  const fechaVal = state.filtroHistorialFecha || hoyISO;
+
+  if (dom.historyFilterMode && dom.historyFilterMode.value !== state.filtroHistorialModo) {
+    dom.historyFilterMode.value = state.filtroHistorialModo;
+  }
+  if (dom.historyFilterDate) {
+    dom.historyFilterDate.value = fechaVal;
+    dom.historyFilterDate.classList.toggle('hidden', state.filtroHistorialModo !== 'fecha');
+  }
+  if (dom.balanceFilterMode && dom.balanceFilterMode.value !== state.filtroHistorialModo) {
+    dom.balanceFilterMode.value = state.filtroHistorialModo;
+  }
+  if (dom.balanceFilterDate) {
+    dom.balanceFilterDate.value = fechaVal;
+    dom.balanceFilterDate.classList.toggle('hidden', state.filtroHistorialModo !== 'fecha');
+  }
+}
+
+function aplicarFiltroConsolidado(modo, fechaISO = null) {
+  state.filtroHistorialModo = ['hoy', 'fecha', 'todo'].includes(modo) ? modo : 'hoy';
+  if (fechaISO) {
+    state.filtroHistorialFecha = fechaISO;
+  } else if (!state.filtroHistorialFecha) {
+    state.filtroHistorialFecha = obtenerFechaHoyISO();
+  }
+  sincronizarControlesFiltroConsolidado();
+  actualizarBarraInventario();
+  actualizarTodasLasVistas();
+}
+
 function cacheDomElements() {
   const ids = [
     'toastContainer', 'sidebarBackdrop', 'appSidebar', 'sidebarToggleImg', 'btnToggleSidebar',
     'headerDateDisplay', 'headerTimeDisplay',
     'voiceSelect', 'voiceSpeedSelect', 'ticketPrintArea',
-    'roleSelectModal', 'loginForm', 'loginUser', 'loginPass',
+    'roleSelectModal', 'loginForm', 'loginEmail', 'loginPass',
     'confirmLogoutRoleModal', 'confirmCurrentRoleLabel',
-    'confirmResetSystemModal',
+    'confirmResetSystemModal', 'resetAdminPasswordInput', 'resetTargetDateLabel',
     'confirmUpdateJornadaModal', 'confirmUpdateJornadaText',
     'cancelOrderModal', 'cancelOrderIdLabel', 'cancelOrderClientLabel', 'cancelOrderReason',
     'editOrderModal', 'editOrderForm', 'editOrderIdLabel', 'editCliNombre', 'editCliTel',
     'editCliDir', 'editCantPollo', 'editCantCerdo', 'editCantMixto', 'editValorDomi',
-    'editMedioPago', 'editEstadoCompra', 'editCliObs',
+    'editMedioPago', 'editEstadoCompra', 'editCliObs', 'editDescuentoFamiliar',
     'soldOutModal', 'soldOutSummary', 'btnSoldOutBanner',
     'confirmDriverModal', 'confirmCurrentDriver', 'confirmReturnQueueModal',
     'confirmReturnOrderId', 'modalTitle', 'modalSubtitle', 'initPollo', 'initCerdo',
@@ -405,10 +541,11 @@ function cacheDomElements() {
     'pillMixto', 'stockPollo', 'stockCerdo', 'stockMixto', 'pillEquilibrio', 'iconEquilibrio',
     'textoEquilibrio', 'btnAdminAjustar', 'btnAdminReiniciar', 'mainNav',
     'countCola', 'countListos', 'countReparto', 'countEntregados', 'kitchenStage',
-    'formTotalDisplay', 'orderForm', 'btnSubmitOrder',
+    'formTotalDisplay', 'orderForm', 'btnSubmitOrder', 'btnToggleDescuentoFamiliar',
     'cliFechaPedido', 'cliNombre', 'cliTel', 'cliDir', 'cantPollo', 'cantCerdo', 'cantMixto',
     'valorDomicilio', 'cliPago', 'cliEstadoCompra', 'cliObs',
     'selectedOrderCard', 'historyFilterMode', 'historyFilterDate', 'sheetsSearchInput', 'sheetsTableBody',
+    'balanceFilterMode', 'balanceFilterDate',
     'costForm', 'costFecha', 'costCategoria', 'costItem', 'costValor', 'costDescripcion',
     'costosTotalDisplay', 'costsTableBody',
     'balScopeSubtitle', 'balVentasPasteles', 'balDetallePasteles',
@@ -700,10 +837,8 @@ function reproducirCampanaJornada(onDone) {
 }
 
 function reproducirAperturaJornada() {
-  hablar('Encomienda tus obras al Señor, y tus propósitos se afianzarán.', () => {
-    reproducirCampanaJornada(() => {
-      hablar('Iniciamos la jornada de hoy.');
-    });
+  reproducirCampanaJornada(() => {
+    hablar('Encomienda tus obras al Señor, y tus propósitos se afianzarán. Iniciamos la jornada de hoy.');
   });
 }
 
@@ -795,9 +930,9 @@ function imprimirTicketPedido(id) {
 function cerrarCuadreEImprimirBalance() {
   const listaActiva = obtenerPedidosFiltrados();
   const m = calcularMetricasBalance(listaActiva);
-  const fechaTexto = obtenerFechaFormateada(
-    state.filtroHistorialModo === 'fecha' ? state.filtroHistorialFecha : obtenerFechaHoyISO()
-  );
+  const fechaTexto = state.filtroHistorialModo === 'todo'
+    ? 'HISTORIAL COMPLETO'
+    : obtenerFechaFormateada(obtenerFechaConsultaActivaISO());
 
   const filasCuadreHtml = m.cuadresDomi.map((d) => `
     <div class="balance-print-row">
@@ -855,50 +990,41 @@ function cerrarCuadreEImprimirBalance() {
     </div>
   `;
 
-  mostrarToast('🖨️ Cuadre de caja cerrado. Generando impresión del balance del día...', 'success');
+  mostrarToast('🖨️ Cuadre de caja cerrado. Generando impresión del balance...', 'success');
   window.print();
 }
 
 // =========================================================================
-// SESIÓN, CONTROL DE ACCESO POR ROL Y REINICIO DEL SISTEMA
+// SESIÓN CON FIREBASE AUTH Y REINICIO DEL DÍA (CONSERVA HISTORIAL)
 // =========================================================================
-function iniciarSesionUsuario() {
-  const userKey = dom.loginUser.value;
-  const passInput = dom.loginPass.value.trim();
-  const configUser = CREDENCIALES_USUARIOS[userKey];
-
-  if (!configUser || passInput !== configUser.clave) {
-    mostrarToast('❌ Usuario o clave incorrecta. Verifica e intenta de nuevo.', 'error');
+async function iniciarSesionUsuario() {
+  if (!auth) {
+    mostrarToast('⚠️ Firebase Auth no está configurado en firebase-config.js.', 'warning');
     return;
   }
 
-  state.usuarioActivo = userKey;
-  dom.loginPass.value = '';
-  setModalVisible('roleSelectModal', false);
-  desbloquearAudio();
+  const email = dom.loginEmail ? dom.loginEmail.value.trim() : '';
+  const pass = dom.loginPass ? dom.loginPass.value : '';
 
-  const esAdmin = state.usuarioActivo === 'admin';
-  if (dom.btnAdminAjustar) dom.btnAdminAjustar.classList.toggle('hidden', !configUser.vistasPermitidas.includes('jornada'));
-  if (dom.btnAdminReiniciar) dom.btnAdminReiniciar.classList.toggle('hidden', !esAdmin);
+  if (!email || !pass) {
+    mostrarToast('⚠️ Ingresa tu correo y contraseña.', 'warning');
+    return;
+  }
 
-  document.querySelectorAll('#mainNav .nav-btn').forEach((btn) => {
-    const vistaBtn = btn.getAttribute('data-view');
-    btn.classList.toggle('hidden', !configUser.vistasPermitidas.includes(vistaBtn));
-  });
-
-  if (!state.jornadaIniciada && configUser.vistasPermitidas.includes('jornada')) {
-    precargarFormularioJornada();
-    cambiarVista('jornada');
-    mostrarToast('👋 Configura la Jornada del día para iniciar en Alistamiento.', 'info');
-  } else {
-    cambiarVista(configUser.vistaInicial);
-    mostrarToast(`✅ Bienvenido a CentralCandess, ${configUser.nombre}`, 'success');
+  try {
+    state.cerrandoSesionManual = true;
+    await signInWithEmailAndPassword(auth, email, pass);
+  } catch (err) {
+    state.cerrandoSesionManual = false;
+    mostrarToast('❌ Correo o contraseña incorrecta. Verifica en Firebase Authentication.', 'error');
   }
 }
 
 function solicitarSalirRol() {
   cerrarSidebarMovil();
-  const nombreUsuario = state.usuarioActivo ? CREDENCIALES_USUARIOS[state.usuarioActivo].nombre : '';
+  const nombreUsuario = state.usuarioActivo && PERFILES_ROL[state.usuarioActivo]
+    ? PERFILES_ROL[state.usuarioActivo].nombre
+    : (auth && auth.currentUser ? auth.currentUser.email : '');
   dom.confirmCurrentRoleLabel.textContent = nombreUsuario;
   setModalVisible('confirmLogoutRoleModal', true);
 }
@@ -907,58 +1033,116 @@ function cerrarModalSalirRol() {
   setModalVisible('confirmLogoutRoleModal', false);
 }
 
-function confirmarSalirRol() {
+async function confirmarSalirRol() {
   cerrarModalSalirRol();
+  state.cerrandoSesionManual = true;
   state.usuarioActivo = null;
   state.domiciliarioActivo = null;
   state.pedidosExpandidosDomi = [];
-  dom.driverPanel.classList.add('hidden');
-  dom.driverLogin.classList.remove('hidden');
-  setModalVisible('roleSelectModal', true);
+  if (dom.driverPanel) dom.driverPanel.classList.add('hidden');
+  if (dom.driverLogin) dom.driverLogin.classList.remove('hidden');
   renderizarDomiciliario();
+
+  if (auth && auth.currentUser) {
+    try {
+      await signOut(auth);
+    } catch (err) {
+      console.warn('Error cerrando sesión en Firebase Auth:', err);
+    }
+  }
+  setModalVisible('roleSelectModal', true);
 }
 
 function solicitarReinicioSistema() {
   cerrarSidebarMovil();
   if (state.usuarioActivo !== 'admin') {
-    mostrarToast('🔒 Solo Admin puede reiniciar el sistema.', 'warning');
+    mostrarToast('🔒 Solo Admin puede reiniciar los registros del día.', 'warning');
     return;
   }
+  const fechaObjetivoISO = obtenerFechaConsultaActivaISO();
+  if (dom.resetAdminPasswordInput) dom.resetAdminPasswordInput.value = '';
+  if (dom.resetTargetDateLabel) {
+    dom.resetTargetDateLabel.textContent = obtenerFechaFormateada(fechaObjetivoISO);
+  }
   setModalVisible('confirmResetSystemModal', true);
+  setTimeout(() => {
+    if (dom.resetAdminPasswordInput) dom.resetAdminPasswordInput.focus();
+  }, 50);
 }
 
 function cerrarModalReinicioSistema() {
+  if (dom.resetAdminPasswordInput) dom.resetAdminPasswordInput.value = '';
   setModalVisible('confirmResetSystemModal', false);
 }
 
-function confirmarReinicioSistema() {
-  cerrarModalReinicioSistema();
-  localStorage.removeItem(STORAGE_KEY);
+async function confirmarReinicioSistema() {
+  if (state.usuarioActivo !== 'admin' || !auth || !auth.currentUser || !auth.currentUser.email) {
+    mostrarToast('🔒 Acción restringida a Admin autenticado.', 'error');
+    return;
+  }
 
-  state.inventario = { pollo: 40, cerdo: 35, mixto: 25 };
-  state.costoBaseReferencia = 0;
-  state.basesDomiciliarios = { Mateo: 50000, Rafael: 50000 };
-  state.jornadaIniciada = false;
-  state.avisoVentaTotalMostrado = false;
-  state.pedidos = [];
-  state.costos = [];
-  state.secuenciaOrden = 1;
-  state.secuenciaCosto = 1;
+  const claveIngresada = dom.resetAdminPasswordInput ? dom.resetAdminPasswordInput.value : '';
+  if (!claveIngresada) {
+    mostrarToast('⚠️ Escribe tu contraseña de Admin para confirmar el reinicio.', 'warning');
+    if (dom.resetAdminPasswordInput) dom.resetAdminPasswordInput.focus();
+    return;
+  }
+
+  try {
+    const credencial = EmailAuthProvider.credential(auth.currentUser.email, claveIngresada);
+    await reauthenticateWithCredential(auth.currentUser, credencial);
+  } catch (err) {
+    mostrarToast('❌ Contraseña de Admin incorrecta. No se borraron los registros del día.', 'error');
+    if (dom.resetAdminPasswordInput) dom.resetAdminPasswordInput.focus();
+    return;
+  }
+
+  const fechaObjetivoISO = obtenerFechaConsultaActivaISO();
+  const fechaObjetivoFmt = obtenerFechaFormateada(fechaObjetivoISO);
+  const hoyISO = obtenerFechaHoyISO();
+
+  const pedidosEliminados = state.pedidos.filter((p) => (p.fechaISO || hoyISO) === fechaObjetivoISO);
+  const costosEliminados = state.costos.filter((c) => (c.fechaISO || hoyISO) === fechaObjetivoISO);
+
+  pedidosEliminados.forEach((p) => eliminarPedidoFirebase(p.id));
+  costosEliminados.forEach((c) => eliminarCostoFirebase(c.id));
+
+  state.pedidos = state.pedidos.filter((p) => (p.fechaISO || hoyISO) !== fechaObjetivoISO);
+  state.costos = state.costos.filter((c) => (c.fechaISO || hoyISO) !== fechaObjetivoISO);
+
+  if (fechaObjetivoISO === hoyISO) {
+    state.inventario = { pollo: 40, cerdo: 35, mixto: 25 };
+    state.costoBaseReferencia = 0;
+    state.basesDomiciliarios = { Mateo: 50000, Rafael: 50000 };
+    state.jornadaIniciada = false;
+    state.avisoVentaTotalMostrado = false;
+    state.secuenciaOrden = 1;
+    state.secuenciaCosto = 1;
+  }
+
   state.pedidoEnPantallaId = null;
   state.ultimoPedidoAnunciadoId = null;
   state.pedidoSeleccionadoId = null;
   state.pedidosExpandidosDomi = [];
-  state.domiciliarioActivo = null;
   state.busquedaHistorial = '';
   if (dom.sheetsSearchInput) dom.sheetsSearchInput.value = '';
 
-  resetearTodoFirebase();
+  cerrarModalReinicioSistema();
+  guardarHistorialLocal();
   precargarFormularioJornada();
   actualizarBarraInventario();
   actualizarTodasLasVistas();
   verificarVentaTotal();
-  cambiarVista('jornada');
-  mostrarToast('🔄 Sistema reiniciado en local y Firebase. Listo para nueva simulación.', 'success');
+
+  if (fechaObjetivoISO === hoyISO) {
+    cambiarVista('jornada');
+  }
+
+  mostrarToast(
+    `🔄 Se limpiaron los registros del día (${fechaObjetivoFmt}). El historial de otras fechas se conservó intacto.`,
+    'success',
+    4500
+  );
 }
 
 // =========================================================================
@@ -970,7 +1154,7 @@ function totalPastelesVendidos(lista = state.pedidos) {
 
 function minimoPastelesEquilibrio() {
   const costoTotal = obtenerCostoTotalOperativo();
-  return costoTotal > 0 ? Math.ceil(costoTotal / PRECIO_PASTEL) : 0;
+  return costoTotal > 0 ? Math.ceil(costoTotal / PRECIO_PASTEL_NORMAL) : 0;
 }
 
 function inventarioAgotado() {
@@ -1161,7 +1345,7 @@ function estilizarBotonNav(btn, vistaActiva) {
 }
 
 function cambiarVista(vista) {
-  const configUser = state.usuarioActivo ? CREDENCIALES_USUARIOS[state.usuarioActivo] : null;
+  const configUser = state.usuarioActivo ? PERFILES_ROL[state.usuarioActivo] : null;
   if (configUser && !configUser.vistasPermitidas.includes(vista)) {
     mostrarToast('🔒 No tienes permiso para acceder a esta pantalla.', 'warning');
     return;
@@ -1189,7 +1373,7 @@ function cambiarVista(vista) {
 }
 
 // =========================================================================
-// REGISTRO DE PEDIDOS, SELECCIÓN EN TABLA, EDICIÓN Y CANCELACIÓN
+// REGISTRO DE PEDIDOS, DESCUENTO FAMILIAR ($18.000), EDICIÓN Y CANCELACIÓN
 // =========================================================================
 function leerCantidadesFormulario() {
   return {
@@ -1198,6 +1382,36 @@ function leerCantidadesFormulario() {
     mixto: nonNegInt(dom.cantMixto.value),
     domicilio: nonNegInt(dom.valorDomicilio.value)
   };
+}
+
+function sincronizarBotonDescuentoFamiliar() {
+  if (!dom.btnToggleDescuentoFamiliar) return;
+  if (state.descuentoFamiliarActivo) {
+    dom.btnToggleDescuentoFamiliar.className =
+      'bg-[#e5c100] text-[#0c1908] border-2 border-[#fef08a] font-black px-3.5 py-2 rounded-xl text-xs transition cursor-pointer flex items-center gap-1.5 shadow';
+    dom.btnToggleDescuentoFamiliar.setAttribute('aria-pressed', 'true');
+    dom.btnToggleDescuentoFamiliar.innerHTML =
+      '<i class="bi bi-tag-fill"></i> <span>Descuento familiar activo ($18.000/pastel)</span>';
+  } else {
+    dom.btnToggleDescuentoFamiliar.className =
+      'candelaria-btn-secondary hover:border-[#e5c100] text-[#e5c100] font-extrabold px-3.5 py-2 rounded-xl text-xs transition cursor-pointer flex items-center gap-1.5';
+    dom.btnToggleDescuentoFamiliar.setAttribute('aria-pressed', 'false');
+    dom.btnToggleDescuentoFamiliar.innerHTML =
+      '<i class="bi bi-tag"></i> <span>Descuento familiar ($18.000)</span>';
+  }
+}
+
+function alternarDescuentoFamiliar() {
+  state.descuentoFamiliarActivo = !state.descuentoFamiliarActivo;
+  sincronizarBotonDescuentoFamiliar();
+  recalcularTotalForm();
+  mostrarToast(
+    state.descuentoFamiliarActivo
+      ? '👨‍👩‍👧‍👦 Descuento familiar activado: $18.000 por pastel.'
+      : '🏷️ Precio estándar activado: $22.000 por pastel.',
+    'info',
+    2400
+  );
 }
 
 function cambiarCantidad(inputId, delta) {
@@ -1209,7 +1423,8 @@ function cambiarCantidad(inputId, delta) {
 
 function recalcularTotalForm() {
   const { pollo, cerdo, mixto, domicilio } = leerCantidadesFormulario();
-  const total = ((pollo + cerdo + mixto) * PRECIO_PASTEL) + domicilio;
+  const totalPasteles = pollo + cerdo + mixto;
+  const total = calcularValorPedido(totalPasteles, domicilio, state.descuentoFamiliarActivo);
   dom.formTotalDisplay.textContent = formatMoney(total);
 }
 
@@ -1252,6 +1467,8 @@ function validarYCrearPedido(datos) {
   const domicilioValor = datos.domicilio || 0;
   const fechaInfo = extraerPartesFecha(datos.fechaISO || obtenerFechaHoyISO());
   const quedaAgotadoConEstePedido = inventarioAgotado();
+  const descuentoFamiliar = Boolean(datos.descuentoFamiliar);
+  const precioUnitario = obtenerPrecioPastel(descuentoFamiliar);
 
   const nuevoPedido = {
     id: generarIdPedido(fechaInfo.iso),
@@ -1264,12 +1481,14 @@ function validarYCrearPedido(datos) {
     pollo: datos.pollo,
     mixto: datos.mixto,
     totalPasteles,
+    descuentoFamiliar,
+    precioUnitario,
     direccion: datos.direccion,
     telefono: datos.telefono,
     estado: 'Pendiente',
     listoEnCocina: false,
     enCamino: false,
-    valor: (totalPasteles * PRECIO_PASTEL) + domicilioValor,
+    valor: calcularValorPedido(totalPasteles, domicilioValor, descuentoFamiliar),
     medioPago: datos.medioPago || 'Efectivo',
     estadoCompra: datos.estadoCompra || 'Debe',
     obs: datos.obs || '',
@@ -1325,7 +1544,18 @@ function registrarPedidoManual() {
   }
 
   const creado = validarYCrearPedido({
-    fechaISO, cliente, telefono, direccion, medioPago, estadoCompra, domicilio, pollo, cerdo, mixto, obs
+    fechaISO,
+    cliente,
+    telefono,
+    direccion,
+    medioPago,
+    estadoCompra,
+    domicilio,
+    pollo,
+    cerdo,
+    mixto,
+    obs,
+    descuentoFamiliar: state.descuentoFamiliarActivo
   });
 
   if (creado) {
@@ -1335,31 +1565,10 @@ function registrarPedidoManual() {
     dom.cantCerdo.value = 0;
     dom.cantMixto.value = 0;
     dom.valorDomicilio.value = 0;
+    state.descuentoFamiliarActivo = false;
+    sincronizarBotonDescuentoFamiliar();
     recalcularTotalForm();
     mostrarToast(`✅ Pedido ${creado.id} guardado (${creado.fecha}) y enviado a cola.`, 'success');
-  }
-}
-
-function simularRegistroDesdeSheets() {
-  if (inventarioAgotado()) {
-    verificarVentaTotal();
-    return;
-  }
-
-  const base = MUESTRAS_SHEETS[Math.floor(Math.random() * MUESTRAS_SHEETS.length)];
-  let pollo = Math.min(base.pollo, state.inventario.pollo);
-  let cerdo = Math.min(base.cerdo, state.inventario.cerdo);
-  let mixto = Math.min(base.mixto, state.inventario.mixto);
-
-  if (pollo + cerdo + mixto === 0) {
-    if (state.inventario.pollo > 0) pollo = 1;
-    else if (state.inventario.cerdo > 0) cerdo = 1;
-    else if (state.inventario.mixto > 0) mixto = 1;
-  }
-
-  const creado = validarYCrearPedido({ ...base, pollo, cerdo, mixto });
-  if (creado) {
-    mostrarToast(`📊 Pedido simulado: ${creado.id} (${creado.cliente})`, 'info');
   }
 }
 
@@ -1383,6 +1592,7 @@ function renderizarDetallePedidoSeleccionado() {
   }
 
   const puedeEditarOCancelar = pedido.estado !== 'Cancelado';
+  const estadoVisible = obtenerEstadoVisualPedido(pedido);
   const saboresTexto = [
     pedido.pollo > 0 ? `${pedido.pollo} Pollo` : '',
     pedido.cerdo > 0 ? `${pedido.cerdo} Cerdo` : '',
@@ -1396,8 +1606,9 @@ function renderizarDetallePedidoSeleccionado() {
         <div class="flex flex-wrap items-center gap-2">
           <span class="candelaria-btn-primary text-xs font-black px-2.5 py-0.5 rounded-md">SELECCIONADO #${escapeHtml(pedido.id)}</span>
           <span class="text-xs font-bold text-[#c4d0b8]">📅 ${escapeHtml(pedido.fecha)}</span>
-          <span class="status-badge ${obtenerClaseEstadoPedido(pedido.estado)}">${escapeHtml(pedido.estado)}</span>
+          <span class="status-badge ${obtenerClaseEstadoPedido(estadoVisible)}">${escapeHtml(estadoVisible)}</span>
           <span class="status-badge ${pedido.estadoCompra === 'Pagado' ? 'buy-badge--pagado' : 'buy-badge--debe'}">${escapeHtml(pedido.estadoCompra)} (${escapeHtml(pedido.medioPago)})</span>
+          ${pedido.descuentoFamiliar ? '<span class="bg-[#e5c100]/20 text-[#fef08a] border border-[#e5c100]/45 text-[11px] font-black px-2 py-0.5 rounded-full">Descuento familiar ($18.000/u)</span>' : ''}
         </div>
         <h4 class="text-lg sm:text-xl font-black text-white">${escapeHtml(pedido.cliente)} <span class="text-sm font-semibold text-[#c4d0b8]">• 📞 ${escapeHtml(pedido.telefono)}</span></h4>
         <p class="text-xs sm:text-sm text-[#d7decb]">📍 ${escapeHtml(pedido.direccion)} • 🍽️ ${escapeHtml(saboresTexto)} • 💰 Total: <strong class="text-[#a7e068]">${formatMoney(pedido.valor)}</strong></p>
@@ -1432,7 +1643,7 @@ function renderizarDetallePedidoSeleccionado() {
 }
 
 // =========================================================================
-// EDICIÓN DE PEDIDOS (AJUSTANDO INVENTARIO Y TOTALES)
+// EDICIÓN DE PEDIDOS
 // =========================================================================
 function abrirModalEditarPedido(id) {
   const pedido = state.pedidos.find((p) => p.id === id);
@@ -1450,6 +1661,7 @@ function abrirModalEditarPedido(id) {
   dom.editMedioPago.value = pedido.medioPago || 'Efectivo';
   dom.editEstadoCompra.value = pedido.estadoCompra || 'Debe';
   dom.editCliObs.value = pedido.obs || '';
+  if (dom.editDescuentoFamiliar) dom.editDescuentoFamiliar.checked = Boolean(pedido.descuentoFamiliar);
   setModalVisible('editOrderModal', true);
 }
 
@@ -1473,6 +1685,7 @@ function guardarEdicionPedido() {
   const nuevoMedioPago = dom.editMedioPago.value;
   const nuevoEstadoCompra = dom.editEstadoCompra.value;
   const nuevaObs = dom.editCliObs.value.trim();
+  const descuentoFamiliar = dom.editDescuentoFamiliar ? Boolean(dom.editDescuentoFamiliar.checked) : Boolean(pedido.descuentoFamiliar);
 
   if (!cliente || !telefono || !direccion) {
     mostrarToast('⚠️ Completa nombre, teléfono y dirección.', 'warning');
@@ -1496,6 +1709,7 @@ function guardarEdicionPedido() {
     state.inventario[sabor] = state.inventario[sabor] + nonNegInt(pedido[sabor]) - nuevasCant[sabor];
   });
 
+  const totalPasteles = nuevoPollo + nuevoCerdo + nuevoMixto;
   const cambios = {
     cliente,
     telefono,
@@ -1503,9 +1717,11 @@ function guardarEdicionPedido() {
     pollo: nuevoPollo,
     cerdo: nuevoCerdo,
     mixto: nuevoMixto,
-    totalPasteles: nuevoPollo + nuevoCerdo + nuevoMixto,
+    totalPasteles,
+    descuentoFamiliar,
+    precioUnitario: obtenerPrecioPastel(descuentoFamiliar),
     domicilioValor: nuevoDomi,
-    valor: ((nuevoPollo + nuevoCerdo + nuevoMixto) * PRECIO_PASTEL) + nuevoDomi,
+    valor: calcularValorPedido(totalPasteles, nuevoDomi, descuentoFamiliar),
     medioPago: nuevoMedioPago,
     estadoCompra: nuevoEstadoCompra,
     obs: nuevaObs
@@ -1578,9 +1794,18 @@ function confirmarCancelacionPedido() {
   cerrarModalCancelarPedido();
 }
 
+function obtenerEstadoVisualPedido(pedido) {
+  if (!pedido) return 'Pendiente';
+  if (pedido.estado === 'En reparto' && !pedido.enCamino) {
+    return 'Asignado';
+  }
+  return pedido.estado;
+}
+
 function obtenerClaseEstadoPedido(estado) {
   if (estado === 'Entregado') return 'status-badge--entregado';
   if (estado === 'En reparto') return 'status-badge--reparto';
+  if (estado === 'Asignado') return 'status-badge--reparto';
   if (estado === 'Cancelado') return 'status-badge--cancelado';
   return 'status-badge--pendiente';
 }
@@ -1591,7 +1816,7 @@ function obtenerClaseEstadoPedido(estado) {
 function renderizarCocina() {
   const enCola = state.pedidos.filter((p) => p.estado === 'Pendiente' && !p.listoEnCocina);
   const listos = state.pedidos.filter((p) => p.estado === 'Pendiente' && p.listoEnCocina);
-  const enReparto = state.pedidos.filter((p) => p.estado === 'En reparto');
+  const enReparto = state.pedidos.filter((p) => p.estado === 'En reparto' && Boolean(p.enCamino));
   const entregados = state.pedidos.filter((p) => p.estado === 'Entregado');
 
   dom.countCola.textContent = enCola.length;
@@ -1686,20 +1911,22 @@ function marcarPedidoListo(id) {
 function renderizarTablaSheets() {
   if (!dom.sheetsTableBody) return;
 
-  dom.historyFilterDate.classList.toggle('hidden', state.filtroHistorialModo !== 'fecha');
+  sincronizarControlesFiltroConsolidado();
   const termino = (state.busquedaHistorial || '').trim().toLowerCase();
 
   const pedidosVisibles = obtenerPedidosFiltrados()
     .filter((p) => {
       if (!termino) return true;
+      const estadoVisible = obtenerEstadoVisualPedido(p);
       const textoBuscable = [
         p.id, p.fecha, p.cliente, p.domi, p.direccion, p.telefono,
-        p.estado, p.medioPago, p.estadoCompra, p.obs, p.motivoCancelacion
+        p.estado, estadoVisible, p.medioPago, p.estadoCompra, p.obs, p.motivoCancelacion,
+        p.descuentoFamiliar ? 'familiar 18000 descuento' : ''
       ].join(' ').toLowerCase();
       return textoBuscable.includes(termino);
     })
     .sort((a, b) => {
-      const peso = (pedido) => (pedido.estado === 'En reparto' ? 0 : 1);
+      const peso = (pedido) => (pedido.estado === 'En reparto' && pedido.enCamino ? 0 : 1);
       return peso(a) - peso(b);
     });
 
@@ -1717,15 +1944,16 @@ function renderizarTablaSheets() {
   }
 
   dom.sheetsTableBody.innerHTML = pedidosVisibles.map((p) => {
-    const estadoClase = obtenerClaseEstadoPedido(p.estado);
+    const estadoVisible = obtenerEstadoVisualPedido(p);
+    const estadoClase = obtenerClaseEstadoPedido(estadoVisible);
     const esSeleccionado = state.pedidoSeleccionadoId === p.id;
-    const esEnReparto = p.estado === 'En reparto';
+    const esEnRepartoReal = p.estado === 'En reparto' && Boolean(p.enCamino);
 
     return `
-      <tr data-select-order-id="${p.id}" class="cursor-pointer hover:bg-[#1c3b13]/65 transition ${esSeleccionado ? 'order-row--selected' : ''} ${esEnReparto ? 'bg-[#e5c100]/10' : ''} ${p.estado === 'Cancelado' ? 'opacity-70' : ''}">
+      <tr data-select-order-id="${p.id}" class="cursor-pointer hover:bg-[#1c3b13]/65 transition ${esSeleccionado ? 'order-row--selected' : ''} ${esEnRepartoReal ? 'bg-[#e5c100]/10' : ''} ${p.estado === 'Cancelado' ? 'opacity-70' : ''}">
         <td class="py-2.5 px-3 font-black text-[#e5c100]">${escapeHtml(p.id)}</td>
-        <td class="py-2.5 px-3 font-bold text-white">${escapeHtml(p.cliente)}</td>
-        <td class="py-2.5 px-3"><span class="status-badge ${estadoClase}">${escapeHtml(p.estado)}</span></td>
+        <td class="py-2.5 px-3 font-bold text-white">${escapeHtml(p.cliente)} ${p.descuentoFamiliar ? '<span class="ml-1 text-[10px] bg-[#e5c100]/20 text-[#fef08a] px-1.5 py-0.5 rounded">FAM</span>' : ''}</td>
+        <td class="py-2.5 px-3"><span class="status-badge ${estadoClase}">${escapeHtml(estadoVisible)}</span></td>
         <td class="py-2.5 px-3 font-bold text-[#fde047]">${escapeHtml(p.domi || '-')}</td>
         <td class="py-2.5 px-3 text-center font-bold">${p.cerdo}</td>
         <td class="py-2.5 px-3 text-center font-bold">${p.pollo}</td>
@@ -1830,11 +2058,16 @@ function sumarRecaudo(listaPedidos, medioPago, estadoCompra) {
     .reduce((acc, p) => acc + p.valor, 0);
 }
 
+function subtotalPastelesPedido(pedido) {
+  const unitario = pedido.precioUnitario || obtenerPrecioPastel(Boolean(pedido.descuentoFamiliar));
+  return nonNegInt(pedido.totalPasteles) * unitario;
+}
+
 function calcularMetricasBalance(listaPedidos) {
   const validos = pedidosValidos(listaPedidos);
   const costoTotal = obtenerCostoTotalOperativo(obtenerCostosFiltrados());
   const vendidos = totalPastelesVendidos(validos);
-  const ventasPasteles = vendidos * PRECIO_PASTEL;
+  const ventasPasteles = validos.reduce((acc, p) => acc + subtotalPastelesPedido(p), 0);
   const totalDomicilios = validos.reduce((acc, p) => acc + (p.domicilioValor || 0), 0);
   const totalGeneral = ventasPasteles + totalDomicilios;
 
@@ -1846,7 +2079,7 @@ function calcularMetricasBalance(listaPedidos) {
 
   const pagados = validos.filter((p) => p.estadoCompra === 'Pagado');
   const domiciliosCobrados = pagados.reduce((acc, p) => acc + (p.domicilioValor || 0), 0);
-  const ventasCobradasSinDomi = pagados.reduce((acc, p) => acc + (p.totalPasteles * PRECIO_PASTEL), 0);
+  const ventasCobradasSinDomi = pagados.reduce((acc, p) => acc + subtotalPastelesPedido(p), 0);
   const pastelesDebe = validos
     .filter((p) => p.estadoCompra === 'Debe')
     .reduce((acc, p) => acc + p.totalPasteles, 0);
@@ -1935,6 +2168,7 @@ function renderizarEstadoResultados(m) {
 function renderizarBalance() {
   if (!dom.balVentasPasteles) return;
 
+  sincronizarControlesFiltroConsolidado();
   const listaActiva = obtenerPedidosFiltrados();
   const m = calcularMetricasBalance(listaActiva);
 
@@ -1943,10 +2177,10 @@ function renderizarBalance() {
     state.filtroHistorialModo === 'fecha' ? `Fecha filtrada: ${obtenerFechaFormateada(state.filtroHistorialFecha)}` :
     `Jornada de hoy (${obtenerFechaFormateada(obtenerFechaHoyISO())})`;
 
-  dom.balScopeSubtitle.textContent = `${etiquetaScope} • Cruce en tiempo real de ventas, costos operativos, efectivo y transferencias.`;
+  dom.balScopeSubtitle.textContent = `${etiquetaScope} • Consolidado, respaldo en Excel, ventas, costos y cuadre de caja.`;
 
   dom.balVentasPasteles.textContent = formatMoney(m.ventasPasteles);
-  dom.balDetallePasteles.textContent = `${m.vendidos} pasteles × ${formatMoney(PRECIO_PASTEL)}`;
+  dom.balDetallePasteles.textContent = `${m.vendidos} pasteles vendidos`;
 
   dom.balCostoProduccion.textContent = formatMoney(m.costoTotal);
   dom.balPuntoEquilibrioInfo.textContent = `Meta equilibrio: ${m.minimo} pasteles`;
@@ -2031,14 +2265,14 @@ function alternarEstadoVoyPedidoDomi(id) {
     pedido.enCamino = true;
     guardarHistorialLocal();
     actualizarPedidoFirebase(pedido.id, { enCamino: true });
-    mostrarToast(`🛵 Pedido ${pedido.id} movido a En Reparto.`, 'success', 2200);
+    mostrarToast(`🛵 Pedido ${pedido.id} ahora está EN REPARTO.`, 'success', 2200);
   } else {
     pedido.enCamino = false;
     guardarHistorialLocal();
     actualizarPedidoFirebase(pedido.id, { enCamino: false });
-    mostrarToast(`↩️ Pedido ${pedido.id} devuelto a Asignados.`, 'info', 2200);
+    mostrarToast(`↩️ Pedido ${pedido.id} regresó a ASIGNADO.`, 'info', 2200);
   }
-  renderizarDomiciliario();
+  actualizarTodasLasVistas();
 }
 
 function renderizarItemAcordeonDomi(p, esEnReparto) {
@@ -2073,7 +2307,7 @@ function renderizarItemAcordeonDomi(p, esEnReparto) {
          </button>
        </div>`
     : `<span class="text-xs font-bold text-blue-300 bg-blue-500/15 border border-blue-400/35 px-3 py-2 rounded-xl">
-         Pulsa "Voy" para pasar a En reparto y marcar Entregado
+         Asignado • Pulsa "Voy" para pasar a En reparto
        </span>`;
 
   return `
@@ -2086,6 +2320,7 @@ function renderizarItemAcordeonDomi(p, esEnReparto) {
         >
           <div class="flex items-center gap-2 mb-1">
             <span class="candelaria-btn-primary text-[11px] font-black px-2 py-0.5 rounded">#${escapeHtml(p.id)}</span>
+            <span class="text-[11px] font-extrabold ${esEnReparto ? 'text-blue-300' : 'text-[#e5c100]'}">${esEnReparto ? 'En reparto' : 'Asignado'}</span>
             <i class="bi ${expandido ? 'bi-chevron-up' : 'bi-chevron-down'} text-xs text-[#c4d0b8]"></i>
           </div>
           <div class="text-base sm:text-lg font-extrabold text-[#e7edd9] truncate">${escapeHtml(p.cliente)}</div>
@@ -2201,7 +2436,7 @@ function tomarPedidoParaReparto(id) {
   Object.assign(pedido, cambios);
   guardarHistorialLocal();
   actualizarPedidoFirebase(pedido.id, cambios);
-  mostrarToast(`✅ Pedido ${pedido.id} tomado y agregado a Asignados.`, 'success');
+  mostrarToast(`📦 Pedido ${pedido.id} tomado como ASIGNADO. Pulsa "Voy" cuando salgas a reparto.`, 'success');
   actualizarTodasLasVistas();
 }
 
@@ -2415,7 +2650,7 @@ function renderizarDomiciliario() {
 }
 
 // =========================================================================
-// EXPORTACIÓN A EXCEL (.XLSX)
+// EXPORTACIÓN A EXCEL (.XLSX) CON FECHA EN TODAS LAS HOJAS
 // =========================================================================
 function exportarReporteExcel() {
   if (typeof XLSX === 'undefined') {
@@ -2426,18 +2661,22 @@ function exportarReporteExcel() {
   const lista = obtenerPedidosFiltrados();
   const costos = obtenerCostosFiltrados();
   const m = calcularMetricasBalance(lista);
+  const fechaEtiqueta = state.filtroHistorialModo === 'todo'
+    ? 'Historial Completo'
+    : obtenerFechaFormateada(obtenerFechaConsultaActivaISO());
   const libro = XLSX.utils.book_new();
 
   const filasPedidos = lista.map((p) => ({
+    FECHA: p.fecha,
     ID: p.id,
-    'FECHA PEDIDO': p.fecha,
     CLIENTE: p.cliente,
-    'ESTADO PEDIDO': p.estado,
+    'ESTADO PEDIDO': obtenerEstadoVisualPedido(p),
     DOMICILIARIO: p.domi || '-',
     CERDO: p.cerdo,
     POLLO: p.pollo,
     MIXTO: p.mixto,
     'TOTAL PASTELES': p.totalPasteles,
+    'DESCUENTO FAMILIAR': p.descuentoFamiliar ? 'Si ($18.000)' : 'No ($22.000)',
     DIRECCION: p.direccion,
     TELEFONO: p.telefono,
     'VALOR TOTAL': p.valor,
@@ -2457,18 +2696,19 @@ function exportarReporteExcel() {
   }));
 
   const filasBalance = [
-    { Concepto: 'Costo Base de Referencia (Jornada)', Valor: state.costoBaseReferencia },
-    { Concepto: 'Ventas (Efectivo / Transferencias Pagadas)', Valor: m.ventasCobradasSinDomi },
-    { Concepto: '(+) Domicilios (Pagados)', Valor: m.domiciliosCobrados },
-    { Concepto: '(-) Costos de Producción y Operación', Valor: -m.costoTotal },
-    { Concepto: '(=) Utilidad Neta (Sin contar Debe)', Valor: m.utilidadNetaCobrada },
-    { Concepto: 'Pendientes por Cobrar (Debe)', Valor: m.totalDebe },
-    { Concepto: '(=) Utilidad Neta Proyectada (Contando Todo)', Valor: m.utilidadNetaTotal },
-    { Concepto: 'Ventas en Efectivo (Pagado)', Valor: m.totalEfectivo },
-    { Concepto: 'Ventas por Transferencia (Pagado)', Valor: m.totalTransferencia }
+    { FECHA: fechaEtiqueta, Concepto: 'Costo Base de Referencia (Jornada)', Valor: state.costoBaseReferencia },
+    { FECHA: fechaEtiqueta, Concepto: 'Ventas (Efectivo / Transferencias Pagadas)', Valor: m.ventasCobradasSinDomi },
+    { FECHA: fechaEtiqueta, Concepto: '(+) Domicilios (Pagados)', Valor: m.domiciliosCobrados },
+    { FECHA: fechaEtiqueta, Concepto: '(-) Costos de Producción y Operación', Valor: -m.costoTotal },
+    { FECHA: fechaEtiqueta, Concepto: '(=) Utilidad Neta (Sin contar Debe)', Valor: m.utilidadNetaCobrada },
+    { FECHA: fechaEtiqueta, Concepto: 'Pendientes por Cobrar (Debe)', Valor: m.totalDebe },
+    { FECHA: fechaEtiqueta, Concepto: '(=) Utilidad Neta Proyectada (Contando Todo)', Valor: m.utilidadNetaTotal },
+    { FECHA: fechaEtiqueta, Concepto: 'Ventas en Efectivo (Pagado)', Valor: m.totalEfectivo },
+    { FECHA: fechaEtiqueta, Concepto: 'Ventas por Transferencia (Pagado)', Valor: m.totalTransferencia }
   ];
 
   const filasCuadre = m.cuadresDomi.map((d) => ({
+    FECHA: fechaEtiqueta,
     DOMICILIARIO: d.nombre,
     'BASE INICIAL': d.baseInicial,
     'ENTREGADOS': d.entregadosCount,
@@ -2478,17 +2718,15 @@ function exportarReporteExcel() {
     'TOTAL EFECTIVO A ENTREGAR EN CAJA': d.totalEfectivoEntregar
   }));
 
-  XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(filasPedidos.length ? filasPedidos : [{ ID: 'Sin registros' }]), 'Pedidos');
-  XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(filasCostos.length ? filasCostos : [{ ITEM: 'Sin costos registrados' }]), 'Costos y Gastos');
+  XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(filasPedidos.length ? filasPedidos : [{ FECHA: fechaEtiqueta, ID: 'Sin registros' }]), 'Pedidos');
+  XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(filasCostos.length ? filasCostos : [{ FECHA: fechaEtiqueta, ITEM: 'Sin costos registrados' }]), 'Costos y Gastos');
   XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(filasBalance), 'Estado y Balance');
   XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(filasCuadre), 'Cuadre Domiciliarios');
 
-  const fechaArchivo = extraerPartesFecha(
-    state.filtroHistorialModo === 'fecha' ? state.filtroHistorialFecha : obtenerFechaHoyISO()
-  );
+  const fechaArchivo = extraerPartesFecha(obtenerFechaConsultaActivaISO());
   const sufijo = state.filtroHistorialModo === 'todo' ? 'Historial_Completo' : `${fechaArchivo.dd}-${fechaArchivo.mm}-${fechaArchivo.yyyy}`;
   XLSX.writeFile(libro, `CentralCandess_Reporte_${sufijo}.xlsx`);
-  mostrarToast('📥 Archivo Excel (.xlsx) descargado con Pedidos, Costos, Estado de Resultados y Cuadres.', 'success');
+  mostrarToast('📥 Archivo Excel (.xlsx) descargado con FECHA en todas las hojas.', 'success');
 }
 
 function actualizarTodasLasVistas() {
@@ -2562,16 +2800,24 @@ function registrarEventos() {
   dom.valorDomicilio.addEventListener('input', recalcularTotalForm);
 
   dom.historyFilterMode.addEventListener('change', (e) => {
-    state.filtroHistorialModo = e.target.value;
-    actualizarBarraInventario();
-    actualizarTodasLasVistas();
+    aplicarFiltroConsolidado(e.target.value, dom.historyFilterDate ? dom.historyFilterDate.value : null);
   });
 
   dom.historyFilterDate.addEventListener('change', (e) => {
-    state.filtroHistorialFecha = e.target.value || obtenerFechaHoyISO();
-    actualizarBarraInventario();
-    actualizarTodasLasVistas();
+    aplicarFiltroConsolidado('fecha', e.target.value || obtenerFechaHoyISO());
   });
+
+  if (dom.balanceFilterMode) {
+    dom.balanceFilterMode.addEventListener('change', (e) => {
+      aplicarFiltroConsolidado(e.target.value, dom.balanceFilterDate ? dom.balanceFilterDate.value : null);
+    });
+  }
+
+  if (dom.balanceFilterDate) {
+    dom.balanceFilterDate.addEventListener('change', (e) => {
+      aplicarFiltroConsolidado('fecha', e.target.value || obtenerFechaHoyISO());
+    });
+  }
 
   document.querySelectorAll('[data-view]').forEach((btn) => {
     btn.addEventListener('click', () => cambiarVista(btn.getAttribute('data-view')));
@@ -2608,6 +2854,7 @@ function registrarEventos() {
 
       switch (action) {
         case 'toggle-sidebar': alternarSidebar(); break;
+        case 'toggle-descuento-familiar': alternarDescuentoFamiliar(); break;
         case 'preview-voice': probarVozActual(); break;
         case 'request-logout': solicitarSalirRol(); break;
         case 'cancel-logout': cerrarModalSalirRol(); break;
@@ -2629,7 +2876,6 @@ function registrarEventos() {
         case 'dismiss-sold-out': cerrarAvisoVentaTotal(); break;
         case 'reopen-sold-out': reabrirAvisoVentaTotal(); break;
         case 'restart-production': reiniciarNuevaProduccion(); break;
-        case 'simulate-sheets': simularRegistroDesdeSheets(); break;
         case 'export-excel': exportarReporteExcel(); break;
         case 'repeat-voice': repetirVozActual(); break;
         case 'print-ticket': imprimirTicketPedido(orderId); break;
@@ -2721,6 +2967,8 @@ window.addEventListener('DOMContentLoaded', () => {
   }
   establecerFechaHoyPorDefecto();
   precargarFormularioJornada();
+  sincronizarBotonDescuentoFamiliar();
+  sincronizarControlesFiltroConsolidado();
   registrarEventos();
   actualizarBarraInventario();
   recalcularTotalForm();
