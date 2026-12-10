@@ -1,3 +1,14 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
+import {
+  getDatabase,
+  ref,
+  set,
+  update,
+  remove,
+  onValue
+} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js";
+import { firebaseConfig } from "./firebase-config.js";
+
 // =========================================================================
 // CONSTANTES Y ESTADO GLOBAL
 // =========================================================================
@@ -75,10 +86,138 @@ const state = {
   velocidadVoz: 'normal',
   audioHabilitado: false,
   audioCtx: null,
-  vocesDisponibles: []
+  vocesDisponibles: [],
+  firebaseReady: false
 };
 
 const dom = {};
+let db = null;
+let jornadaRef = null;
+let pedidosRef = null;
+let costosRef = null;
+
+// =========================================================================
+// FIREBASE REALTIME DATABASE: INICIALIZACIÓN Y SINCRONIZACIÓN EN TIEMPO REAL
+// =========================================================================
+function inicializarFirebase() {
+  try {
+    if (!firebaseConfig || !firebaseConfig.databaseURL || firebaseConfig.databaseURL.includes('TU_PROYECTO')) {
+      mostrarToast('⚠️ Configura firebase-config.js para sincronizar PC y teléfono en tiempo real.', 'warning', 5000);
+      return;
+    }
+
+    const app = initializeApp(firebaseConfig);
+    db = getDatabase(app);
+    jornadaRef = ref(db, 'jornada');
+    pedidosRef = ref(db, 'pedidos');
+    costosRef = ref(db, 'costos');
+    state.firebaseReady = true;
+
+    onValue(jornadaRef, (snap) => {
+      const data = snap.val();
+      if (!data) return;
+      if (data.inventario) state.inventario = { pollo: 0, cerdo: 0, mixto: 0, ...data.inventario };
+      if (typeof data.costoBaseReferencia === 'number') state.costoBaseReferencia = data.costoBaseReferencia;
+      if (data.basesDomiciliarios) state.basesDomiciliarios = { Mateo: 50000, Rafael: 50000, ...data.basesDomiciliarios };
+      if (typeof data.jornadaIniciada === 'boolean') state.jornadaIniciada = data.jornadaIniciada;
+      if (typeof data.avisoVentaTotalMostrado === 'boolean') state.avisoVentaTotalMostrado = data.avisoVentaTotalMostrado;
+      if (typeof data.secuenciaOrden === 'number') state.secuenciaOrden = data.secuenciaOrden;
+      if (typeof data.secuenciaCosto === 'number') state.secuenciaCosto = data.secuenciaCosto;
+
+      guardarHistorialLocalSolo();
+      actualizarBarraInventario();
+      actualizarTodasLasVistas();
+      verificarVentaTotal();
+    }, (err) => {
+      console.warn('Error escuchando jornada en Firebase:', err);
+    });
+
+    onValue(pedidosRef, (snap) => {
+      const val = snap.val();
+      const lista = val
+        ? Object.values(val).map((p) => ({ ...p, enCamino: Boolean(p.enCamino), listoEnCocina: Boolean(p.listoEnCocina) }))
+        : [];
+      lista.sort((a, b) => (a.creadoEn || 0) - (b.creadoEn || 0));
+      state.pedidos = lista;
+
+      guardarHistorialLocalSolo();
+      actualizarBarraInventario();
+      actualizarTodasLasVistas();
+    }, (err) => {
+      console.warn('Error escuchando pedidos en Firebase:', err);
+    });
+
+    onValue(costosRef, (snap) => {
+      const val = snap.val();
+      state.costos = val ? Object.values(val) : [];
+      guardarHistorialLocalSolo();
+      actualizarBarraInventario();
+      actualizarTodasLasVistas();
+    }, (err) => {
+      console.warn('Error escuchando costos en Firebase:', err);
+    });
+  } catch (err) {
+    console.warn('Firebase no inicializado:', err);
+  }
+}
+
+function sincronizarJornadaFirebase() {
+  if (!state.firebaseReady || !jornadaRef) return;
+  update(jornadaRef, {
+    inventario: state.inventario,
+    costoBaseReferencia: state.costoBaseReferencia,
+    basesDomiciliarios: state.basesDomiciliarios,
+    jornadaIniciada: state.jornadaIniciada,
+    avisoVentaTotalMostrado: state.avisoVentaTotalMostrado,
+    secuenciaOrden: state.secuenciaOrden,
+    secuenciaCosto: state.secuenciaCosto,
+    actualizadoEn: Date.now()
+  }).catch((err) => console.warn('Error guardando jornada en Firebase:', err));
+}
+
+function guardarPedidoFirebase(pedido) {
+  if (!state.firebaseReady || !db || !pedido || !pedido.id) return;
+  set(ref(db, `pedidos/${pedido.id}`), pedido).catch((err) => {
+    console.warn('Error guardando pedido en Firebase:', err);
+  });
+}
+
+function actualizarPedidoFirebase(pedidoId, cambios) {
+  if (!state.firebaseReady || !db || !pedidoId) return;
+  update(ref(db, `pedidos/${pedidoId}`), cambios).catch((err) => {
+    console.warn('Error actualizando pedido en Firebase:', err);
+  });
+}
+
+function guardarCostoFirebase(costo) {
+  if (!state.firebaseReady || !db || !costo || !costo.id) return;
+  set(ref(db, `costos/${costo.id}`), costo).catch((err) => {
+    console.warn('Error guardando costo en Firebase:', err);
+  });
+}
+
+function eliminarCostoFirebase(costId) {
+  if (!state.firebaseReady || !db || !costId) return;
+  remove(ref(db, `costos/${costId}`)).catch((err) => {
+    console.warn('Error eliminando costo en Firebase:', err);
+  });
+}
+
+function resetearTodoFirebase() {
+  if (!state.firebaseReady || !db) return;
+  set(ref(db, 'pedidos'), null).catch(() => {});
+  set(ref(db, 'costos'), null).catch(() => {});
+  set(jornadaRef, {
+    inventario: state.inventario,
+    costoBaseReferencia: state.costoBaseReferencia,
+    basesDomiciliarios: state.basesDomiciliarios,
+    jornadaIniciada: state.jornadaIniciada,
+    avisoVentaTotalMostrado: state.avisoVentaTotalMostrado,
+    secuenciaOrden: state.secuenciaOrden,
+    secuenciaCosto: state.secuenciaCosto,
+    actualizadoEn: Date.now()
+  }).catch(() => {});
+}
 
 // =========================================================================
 // UTILIDADES DE FORMATO, RELOJ, FECHA, HISTORIAL Y DOM
@@ -166,7 +305,7 @@ function generarIdPedido(fechaISO = null) {
   return `${dd}${mm}${yy}-${num}`;
 }
 
-function guardarHistorialLocal() {
+function guardarHistorialLocalSolo() {
   try {
     const payload = {
       inventario: state.inventario,
@@ -183,6 +322,11 @@ function guardarHistorialLocal() {
   } catch (err) {
     console.warn('No se pudo guardar historial local:', err);
   }
+}
+
+function guardarHistorialLocal() {
+  guardarHistorialLocalSolo();
+  sincronizarJornadaFirebase();
 }
 
 function cargarHistorialLocal() {
@@ -348,7 +492,7 @@ function mostrarToast(mensaje, tipo = 'info', duracion = 3500) {
 }
 
 // =========================================================================
-// MOTOR DE AUDIO Y SÍNTESIS DE VOZ (SOLO ESPAÑOL + ORDEN EN VENTA TOTAL)
+// MOTOR DE AUDIO Y SÍNTESIS DE VOZ
 // =========================================================================
 function obtenerVocesEspanol() {
   return state.vocesDisponibles.filter((v) => v.lang && v.lang.toLowerCase().startsWith('es'));
@@ -808,12 +952,13 @@ function confirmarReinicioSistema() {
   state.busquedaHistorial = '';
   if (dom.sheetsSearchInput) dom.sheetsSearchInput.value = '';
 
+  resetearTodoFirebase();
   precargarFormularioJornada();
   actualizarBarraInventario();
   actualizarTodasLasVistas();
   verificarVentaTotal();
   cambiarVista('jornada');
-  mostrarToast('🔄 Sistema reiniciado por completo. Listo para nueva simulación.', 'success');
+  mostrarToast('🔄 Sistema reiniciado en local y Firebase. Listo para nueva simulación.', 'success');
 }
 
 // =========================================================================
@@ -968,7 +1113,7 @@ function aplicarActualizacionJornada() {
   if (fuePrimeraApertura) {
     reproducirAperturaJornada();
   }
-  mostrarToast('✅ Jornada actualizada. Inventario cargado y listo en Alistamiento.', 'success');
+  mostrarToast('✅ Jornada actualizada y sincronizada. Listo en Alistamiento.', 'success');
 }
 
 function actualizarBarraInventario() {
@@ -1128,11 +1273,15 @@ function validarYCrearPedido(datos) {
     medioPago: datos.medioPago || 'Efectivo',
     estadoCompra: datos.estadoCompra || 'Debe',
     obs: datos.obs || '',
-    motivoCancelacion: ''
+    motivoCancelacion: '',
+    creadoEn: Date.now()
   };
 
-  state.pedidos.push(nuevoPedido);
+  if (!state.firebaseReady) {
+    state.pedidos.push(nuevoPedido);
+  }
   guardarHistorialLocal();
+  guardarPedidoFirebase(nuevoPedido);
   actualizarTodasLasVistas();
 
   if (quedaAgotadoConEstePedido && !state.avisoVentaTotalMostrado) {
@@ -1347,25 +1496,29 @@ function guardarEdicionPedido() {
     state.inventario[sabor] = state.inventario[sabor] + nonNegInt(pedido[sabor]) - nuevasCant[sabor];
   });
 
-  pedido.cliente = cliente;
-  pedido.telefono = telefono;
-  pedido.direccion = direccion;
-  pedido.pollo = nuevoPollo;
-  pedido.cerdo = nuevoCerdo;
-  pedido.mixto = nuevoMixto;
-  pedido.totalPasteles = nuevoPollo + nuevoCerdo + nuevoMixto;
-  pedido.domicilioValor = nuevoDomi;
-  pedido.valor = (pedido.totalPasteles * PRECIO_PASTEL) + nuevoDomi;
-  pedido.medioPago = nuevoMedioPago;
-  pedido.estadoCompra = nuevoEstadoCompra;
-  pedido.obs = nuevaObs;
+  const cambios = {
+    cliente,
+    telefono,
+    direccion,
+    pollo: nuevoPollo,
+    cerdo: nuevoCerdo,
+    mixto: nuevoMixto,
+    totalPasteles: nuevoPollo + nuevoCerdo + nuevoMixto,
+    domicilioValor: nuevoDomi,
+    valor: ((nuevoPollo + nuevoCerdo + nuevoMixto) * PRECIO_PASTEL) + nuevoDomi,
+    medioPago: nuevoMedioPago,
+    estadoCompra: nuevoEstadoCompra,
+    obs: nuevaObs
+  };
 
+  Object.assign(pedido, cambios);
   guardarHistorialLocal();
+  actualizarPedidoFirebase(pedido.id, cambios);
   actualizarBarraInventario();
   actualizarTodasLasVistas();
   verificarVentaTotal();
   cerrarModalEditarPedido();
-  mostrarToast(`✅ Pedido ${pedido.id} actualizado correctamente.`, 'success');
+  mostrarToast(`✅ Pedido ${pedido.id} actualizado y sincronizado.`, 'success');
 }
 
 // =========================================================================
@@ -1400,11 +1553,14 @@ function confirmarCancelacionPedido() {
 
   const pedido = state.pedidos.find((p) => p.id === state.pedidoPendienteCancelarId);
   if (pedido && pedido.estado !== 'Cancelado') {
-    pedido.estado = 'Cancelado';
-    pedido.listoEnCocina = false;
-    pedido.enCamino = false;
-    pedido.domi = '';
-    pedido.motivoCancelacion = motivo;
+    const cambios = {
+      estado: 'Cancelado',
+      listoEnCocina: false,
+      enCamino: false,
+      domi: '',
+      motivoCancelacion: motivo
+    };
+    Object.assign(pedido, cambios);
     state.pedidosExpandidosDomi = state.pedidosExpandidosDomi.filter((item) => item !== pedido.id);
 
     SABORES.forEach((sabor) => {
@@ -1412,6 +1568,7 @@ function confirmarCancelacionPedido() {
     });
 
     guardarHistorialLocal();
+    actualizarPedidoFirebase(pedido.id, cambios);
     actualizarBarraInventario();
     actualizarTodasLasVistas();
     verificarVentaTotal();
@@ -1429,7 +1586,7 @@ function obtenerClaseEstadoPedido(estado) {
 }
 
 // =========================================================================
-// VISTA 1: COCINA / ALISTAMIENTO (COLA FIFO + TICKET DESDE PENDIENTE)
+// VISTA 1: COCINA / ALISTAMIENTO
 // =========================================================================
 function renderizarCocina() {
   const enCola = state.pedidos.filter((p) => p.estado === 'Pendiente' && !p.listoEnCocina);
@@ -1517,13 +1674,14 @@ function marcarPedidoListo(id) {
       state.ultimoPedidoAnunciadoId = null;
     }
     guardarHistorialLocal();
+    actualizarPedidoFirebase(pedido.id, { listoEnCocina: true });
     mostrarToast(`✅ Pedido ${pedido.id} marcado como LISTO para reparto.`, 'success', 2500);
     actualizarTodasLasVistas();
   }
 }
 
 // =========================================================================
-// TABLA COMPACTA DE PEDIDOS (ESTADO DESPUÉS DE CLIENTE + EN REPARTO PRIMERO)
+// TABLA COMPACTA DE PEDIDOS
 // =========================================================================
 function renderizarTablaSheets() {
   if (!dom.sheetsTableBody) return;
@@ -1595,7 +1753,7 @@ function registrarCostoOperativo() {
     return;
   }
 
-  state.costos.push({
+  const nuevoCosto = {
     id: `CST-${String(state.secuenciaCosto++).padStart(3, '0')}`,
     fechaISO,
     fecha: obtenerFechaFormateada(fechaISO),
@@ -1603,9 +1761,13 @@ function registrarCostoOperativo() {
     item,
     valor,
     descripcion
-  });
+  };
 
+  if (!state.firebaseReady) {
+    state.costos.push(nuevoCosto);
+  }
   guardarHistorialLocal();
+  guardarCostoFirebase(nuevoCosto);
   dom.costItem.value = '';
   dom.costValor.value = '';
   dom.costDescripcion.value = '';
@@ -1617,6 +1779,7 @@ function registrarCostoOperativo() {
 function eliminarCostoOperativo(costId) {
   state.costos = state.costos.filter((c) => c.id !== costId);
   guardarHistorialLocal();
+  eliminarCostoFirebase(costId);
   actualizarBarraInventario();
   actualizarTodasLasVistas();
   mostrarToast('🗑️ Registro de costo eliminado.', 'info');
@@ -1848,7 +2011,7 @@ function renderizarBalance() {
 }
 
 // =========================================================================
-// VISTA 5 Y 6: DOMICILIARIO (ASIGNADOS / EN REPARTO + ACORDEÓN + "VOY" / "AÚN NO")
+// VISTA 5 Y 6: DOMICILIARIO
 // =========================================================================
 function alternarExpansionPedidoDomi(id) {
   const idx = state.pedidosExpandidosDomi.indexOf(id);
@@ -1867,10 +2030,12 @@ function alternarEstadoVoyPedidoDomi(id) {
   if (!pedido.enCamino) {
     pedido.enCamino = true;
     guardarHistorialLocal();
+    actualizarPedidoFirebase(pedido.id, { enCamino: true });
     mostrarToast(`🛵 Pedido ${pedido.id} movido a En Reparto.`, 'success', 2200);
   } else {
     pedido.enCamino = false;
     guardarHistorialLocal();
+    actualizarPedidoFirebase(pedido.id, { enCamino: false });
     mostrarToast(`↩️ Pedido ${pedido.id} devuelto a Asignados.`, 'info', 2200);
   }
   renderizarDomiciliario();
@@ -1913,7 +2078,6 @@ function renderizarItemAcordeonDomi(p, esEnReparto) {
 
   return `
     <div class="candelaria-card border-2 ${esEnReparto ? 'border-blue-500/65' : 'border-[#284715]'} rounded-2xl overflow-hidden shadow-lg">
-      <!-- CABECERA EN 2 COLUMNAS: IZQUIERDA (NOMBRE ARRIBA, DIRECCIÓN GRANDE ABAJO) / DERECHA (VALOR A COBRAR GRANDE + BOTÓN VOY / AÚN NO) -->
       <div class="p-4 flex items-center justify-between gap-3">
         <div
           data-toggle-domi-order="${p.id}"
@@ -1937,7 +2101,6 @@ function renderizarItemAcordeonDomi(p, esEnReparto) {
         </div>
       </div>
 
-      <!-- CUERPO EXPANDIBLE CON TODO EL DETALLE -->
       ${expandido ? `
         <div class="px-4 pb-4 pt-2 border-t border-[#2b4d16]/80 space-y-3.5 bg-[#091506]/60">
           <div class="candelaria-surface rounded-xl p-3 text-sm flex flex-wrap items-center justify-between gap-2 font-bold text-[#f4f4e6]">
@@ -2020,7 +2183,6 @@ function confirmarCambioDomi() {
   renderizarDomiciliario();
 }
 
-// Al tomar el pedido queda asignado al domiciliario con enCamino = false (aparece en Asignados, no en reparto automáticamente)
 function tomarPedidoParaReparto(id) {
   if (!state.domiciliarioActivo) return;
   const pedido = state.pedidos.find((p) => p.id === id);
@@ -2031,10 +2193,14 @@ function tomarPedidoParaReparto(id) {
     return;
   }
 
-  pedido.domi = state.domiciliarioActivo;
-  pedido.estado = 'En reparto';
-  pedido.enCamino = false;
+  const cambios = {
+    domi: state.domiciliarioActivo,
+    estado: 'En reparto',
+    enCamino: false
+  };
+  Object.assign(pedido, cambios);
   guardarHistorialLocal();
+  actualizarPedidoFirebase(pedido.id, cambios);
   mostrarToast(`✅ Pedido ${pedido.id} tomado y agregado a Asignados.`, 'success');
   actualizarTodasLasVistas();
 }
@@ -2054,12 +2220,16 @@ function confirmarDevolverACola() {
   if (!state.pedidoPendienteDevolverId) return;
   const pedido = state.pedidos.find((p) => p.id === state.pedidoPendienteDevolverId);
   if (pedido) {
-    pedido.domi = '';
-    pedido.estado = 'Pendiente';
-    pedido.enCamino = false;
-    pedido.listoEnCocina = true;
+    const cambios = {
+      domi: '',
+      estado: 'Pendiente',
+      enCamino: false,
+      listoEnCocina: true
+    };
+    Object.assign(pedido, cambios);
     state.pedidosExpandidosDomi = state.pedidosExpandidosDomi.filter((item) => item !== pedido.id);
     guardarHistorialLocal();
+    actualizarPedidoFirebase(pedido.id, cambios);
     mostrarToast(`↩️ Pedido ${pedido.id} quitado de reparto y disponible para tomar como LISTO.`, 'info');
   }
   cerrarModalDevolverCola();
@@ -2068,18 +2238,27 @@ function confirmarDevolverACola() {
 
 function marcarPedidoEntregado(id) {
   const pedido = state.pedidos.find((p) => p.id === id);
-  if (!pedido) return;
+  if (!pedido || pedido.estado !== 'En reparto' || !pedido.enCamino) {
+    mostrarToast('⚠️ Primero marca "Voy" para pasar el pedido a En reparto.', 'warning');
+    return;
+  }
 
   const selectPago = document.getElementById(`pagoDomi-${id}`);
   const selectEstadoCompra = document.getElementById(`estadoCompraDomi-${id}`);
 
-  if (selectPago && selectPago.value) pedido.medioPago = selectPago.value;
-  if (selectEstadoCompra && selectEstadoCompra.value) pedido.estadoCompra = selectEstadoCompra.value;
+  const medioPago = (selectPago && selectPago.value) ? selectPago.value : pedido.medioPago;
+  const estadoCompra = (selectEstadoCompra && selectEstadoCompra.value) ? selectEstadoCompra.value : pedido.estadoCompra;
 
-  pedido.estado = 'Entregado';
-  pedido.enCamino = false;
+  const cambios = {
+    medioPago,
+    estadoCompra,
+    estado: 'Entregado',
+    enCamino: false
+  };
+  Object.assign(pedido, cambios);
   state.pedidosExpandidosDomi = state.pedidosExpandidosDomi.filter((item) => item !== pedido.id);
   guardarHistorialLocal();
+  actualizarPedidoFirebase(pedido.id, cambios);
   mostrarToast(`✅ Pedido ${pedido.id} ENTREGADO • ${pedido.estadoCompra} (${pedido.medioPago}).`, 'success');
   actualizarTodasLasVistas();
 }
@@ -2212,21 +2391,21 @@ function renderizarDomiciliario() {
             <div class="flex items-center gap-2">
               <span class="bg-[#e5c100]/15 text-[#e5c100] border border-[#e5c100]/40 text-xs font-black px-2.5 py-0.5 rounded-md">#${escapeHtml(p.id)}</span>
               <span class="text-xs font-bold ${estaListo ? 'text-[#a7e068]' : 'text-sky-300'}">
-                ${estaListo ? '✅ Listo para tomar' : '⏳ En cola (Aún no listo)'}
+                ${estaListo ? '✅ Listo para tomar' : '⏳ En espera / Alistando en cocina'}
               </span>
             </div>
             <h3 class="text-lg font-black text-white">${escapeHtml(p.cliente)}</h3>
-            <p class="text-sm text-[#d7decb]">📍 ${escapeHtml(p.direccion)}</p>
+            <p class="text-base sm:text-lg font-black text-[#f4f4e6]">📍 ${escapeHtml(p.direccion)}</p>
             <p class="text-xs font-bold text-[#b8c4ab]">
-              ${p.pollo ? `${p.pollo} Pollo ` : ''}${p.cerdo ? `${p.cerdo} Cerdo ` : ''}${p.mixto ? `${p.mixto} Mixto` : ''} • Total: <span class="text-[#a7e068]">${formatMoney(p.valor)}</span> (${escapeHtml(p.medioPago)} • ${escapeHtml(p.estadoCompra)})
+              ${p.pollo ? `${p.pollo} Pollo ` : ''}${p.cerdo ? `${p.cerdo} Cerdo ` : ''}${p.mixto ? `${p.mixto} Mixto` : ''} • Cobrar: <span class="text-base font-black text-[#a7e068]">${formatMoney(p.valor)}</span> (${escapeHtml(p.medioPago)} • ${escapeHtml(p.estadoCompra)})
             </p>
           </div>
           ${estaListo
             ? `<button type="button" data-action="take-order" data-order-id="${p.id}" class="candelaria-btn-primary font-black py-3 px-5 rounded-xl text-sm transition cursor-pointer shrink-0">
                 <i class="bi bi-truck mr-1"></i> Tomar Pedido
               </button>`
-            : `<button type="button" disabled class="candelaria-btn-secondary opacity-50 cursor-not-allowed font-bold py-3 px-4 rounded-xl text-xs shrink-0">
-                Esperando Alistamiento
+            : `<button type="button" disabled class="candelaria-btn-secondary opacity-60 cursor-not-allowed font-bold py-3 px-4 rounded-xl text-xs shrink-0">
+                ⏳ En espera (Cocina)
               </button>`
           }
         </div>
@@ -2236,7 +2415,7 @@ function renderizarDomiciliario() {
 }
 
 // =========================================================================
-// EXPORTACIÓN A EXCEL (.XLSX) CON PEDIDOS, COSTOS, BALANCE Y CUADRE DE CAJA
+// EXPORTACIÓN A EXCEL (.XLSX)
 // =========================================================================
 function exportarReporteExcel() {
   if (typeof XLSX === 'undefined') {
@@ -2547,4 +2726,5 @@ window.addEventListener('DOMContentLoaded', () => {
   recalcularTotalForm();
   actualizarTodasLasVistas();
   verificarVentaTotal();
+  inicializarFirebase();
 });
