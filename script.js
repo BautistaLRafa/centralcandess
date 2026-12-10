@@ -62,7 +62,7 @@ const state = {
   pedidoPendienteEditarId: null,
   usuarioActivo: null,
   domiciliarioActivo: null,
-  subVistaDomiActual: 'reparto',
+  subVistaDomiActual: 'disponibles',
   pedidoPendienteDevolverId: null,
   pedidoPendienteCancelarId: null,
   valoresJornadaPendientes: null,
@@ -1891,25 +1891,48 @@ function renderizarItemAcordeonDomi(p, esEnReparto) {
          Voy
        </button>`;
 
+  const bloqueEntrega = esEnReparto
+    ? `<div class="flex flex-wrap items-center gap-2">
+         <select id="pagoDomi-${p.id}" aria-label="Medio de pago al entregar" class="candelaria-input rounded-xl px-3 py-2.5 text-sm font-bold focus:outline-none">
+           <option value="Efectivo" ${p.medioPago === 'Efectivo' ? 'selected' : ''}>💵 Efectivo</option>
+           <option value="Transferencia" ${p.medioPago === 'Transferencia' ? 'selected' : ''}>🏦 Transferencia</option>
+         </select>
+
+         <select id="estadoCompraDomi-${p.id}" aria-label="Estado de pago al entregar" class="candelaria-input rounded-xl px-3 py-2.5 text-sm font-bold focus:outline-none">
+           <option value="Pagado" ${p.estadoCompra === 'Pagado' ? 'selected' : ''}>✅ Pagado</option>
+           <option value="Debe" ${p.estadoCompra === 'Debe' ? 'selected' : ''}>⏳ Debe</option>
+         </select>
+
+         <button type="button" data-action="mark-delivered" data-order-id="${p.id}" class="bg-[#5b8c2a] hover:bg-[#6ba333] text-[#f4f4e6] font-black py-2.5 px-4 rounded-xl text-sm transition cursor-pointer">
+           <i class="bi bi-check-lg mr-1"></i> Entregado
+         </button>
+       </div>`
+    : `<span class="text-xs font-bold text-blue-300 bg-blue-500/15 border border-blue-400/35 px-3 py-2 rounded-xl">
+         Pulsa "Voy" para pasar a En reparto y marcar Entregado
+       </span>`;
+
   return `
     <div class="candelaria-card border-2 ${esEnReparto ? 'border-blue-500/65' : 'border-[#284715]'} rounded-2xl overflow-hidden shadow-lg">
-      <!-- CABECERA EN 2 COLUMNAS: IZQUIERDA (NOMBRE ARRIBA, DIRECCIÓN ABAJO) / DERECHA (BOTÓN AZUL VOY / AÚN NO) -->
+      <!-- CABECERA EN 2 COLUMNAS: IZQUIERDA (NOMBRE ARRIBA, DIRECCIÓN GRANDE ABAJO) / DERECHA (VALOR A COBRAR GRANDE + BOTÓN VOY / AÚN NO) -->
       <div class="p-4 flex items-center justify-between gap-3">
         <div
           data-toggle-domi-order="${p.id}"
           class="flex-1 min-w-0 cursor-pointer select-none"
           title="Clic para expandir o contraer detalles"
         >
-          <div class="flex items-center gap-2 mb-0.5">
+          <div class="flex items-center gap-2 mb-1">
             <span class="candelaria-btn-primary text-[11px] font-black px-2 py-0.5 rounded">#${escapeHtml(p.id)}</span>
-            <span class="text-xs font-extrabold text-[#a7e068]">${formatMoney(p.valor)}</span>
-            <i class="bi ${expandido ? 'bi-chevron-up' : 'bi-chevron-down'} text-xs text-[#c4d0b8] ml-auto"></i>
+            <i class="bi ${expandido ? 'bi-chevron-up' : 'bi-chevron-down'} text-xs text-[#c4d0b8]"></i>
           </div>
-          <div class="text-base sm:text-lg font-black text-white truncate">${escapeHtml(p.cliente)}</div>
-          <div class="text-xs sm:text-sm text-[#c4d0b8] truncate mt-0.5">📍 ${escapeHtml(p.direccion)}</div>
+          <div class="text-base sm:text-lg font-extrabold text-[#e7edd9] truncate">${escapeHtml(p.cliente)}</div>
+          <div class="text-lg sm:text-2xl font-black text-white leading-snug mt-1 break-words">📍 ${escapeHtml(p.direccion)}</div>
         </div>
 
-        <div class="shrink-0">
+        <div class="shrink-0 flex flex-col items-end gap-2">
+          <div class="text-right">
+            <span class="block text-[10px] font-extrabold uppercase tracking-wider text-[#b8c4ab]">A cobrar</span>
+            <span class="text-xl sm:text-2xl font-black text-[#a7e068] tabular-nums">${formatMoney(p.valor)}</span>
+          </div>
           ${botonVoyOUnNo}
         </div>
       </div>
@@ -1945,21 +1968,7 @@ function renderizarItemAcordeonDomi(p, esEnReparto) {
               <i class="bi bi-arrow-counterclockwise mr-1"></i> Quitar y poner en cola
             </button>
 
-            <div class="flex flex-wrap items-center gap-2">
-              <select id="pagoDomi-${p.id}" aria-label="Medio de pago al entregar" class="candelaria-input rounded-xl px-3 py-2.5 text-sm font-bold focus:outline-none">
-                <option value="Efectivo" ${p.medioPago === 'Efectivo' ? 'selected' : ''}>💵 Efectivo</option>
-                <option value="Transferencia" ${p.medioPago === 'Transferencia' ? 'selected' : ''}>🏦 Transferencia</option>
-              </select>
-
-              <select id="estadoCompraDomi-${p.id}" aria-label="Estado de pago al entregar" class="candelaria-input rounded-xl px-3 py-2.5 text-sm font-bold focus:outline-none">
-                <option value="Pagado" ${p.estadoCompra === 'Pagado' ? 'selected' : ''}>✅ Pagado</option>
-                <option value="Debe" ${p.estadoCompra === 'Debe' ? 'selected' : ''}>⏳ Debe</option>
-              </select>
-
-              <button type="button" data-action="mark-delivered" data-order-id="${p.id}" class="bg-[#5b8c2a] hover:bg-[#6ba333] text-[#f4f4e6] font-black py-2.5 px-4 rounded-xl text-sm transition cursor-pointer">
-                <i class="bi bi-check-lg mr-1"></i> Entregado
-              </button>
-            </div>
+            ${bloqueEntrega}
           </div>
         </div>
       ` : ''}
@@ -1972,7 +1981,7 @@ function seleccionarDomiciliario(nombre) {
   dom.driverLogin.classList.add('hidden');
   dom.driverPanel.classList.remove('hidden');
   dom.driverNameTitle.textContent = nombre;
-  cambiarSubVistaDomi('reparto');
+  cambiarSubVistaDomi('disponibles');
   renderizarDomiciliario();
 }
 
