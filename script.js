@@ -374,12 +374,12 @@ function poblarResumenVentaTotal() {
   if (dom.soldOutSummary) {
     dom.soldOutSummary.innerHTML = `
       <div>
-        <span class="text-xs text-slate-400 block">Pasteles Vendidos</span>
-        <span class="text-lg font-black text-amber-400">${vendidos} unidades</span>
+        <span class="text-xs text-[#b8c4ab] block">Pasteles Vendidos</span>
+        <span class="text-lg font-black text-[#e5c100]">${vendidos} unidades</span>
       </div>
       <div>
-        <span class="text-xs text-slate-400 block">Total Ventas</span>
-        <span class="text-lg font-black text-emerald-400">${formatMoney(recaudado)}</span>
+        <span class="text-xs text-[#b8c4ab] block">Total Ventas</span>
+        <span class="text-lg font-black text-[#a7e068]">${formatMoney(recaudado)}</span>
       </div>
     `;
   }
@@ -518,13 +518,13 @@ function estilizarBotonNav(btn, vistaActiva) {
   const esActiva = vistaBtn === vistaActiva;
 
   if (esActiva) {
-    btn.className = 'nav-btn bg-amber-500 text-slate-950 font-extrabold px-3 py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer flex items-center gap-1.5';
+    btn.className = 'nav-btn candelaria-btn-primary font-extrabold px-3 py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer flex items-center gap-1.5';
   } else if (vistaBtn === 'sheets') {
-    btn.className = 'nav-btn bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30 font-bold px-3 py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer flex items-center gap-1.5';
+    btn.className = 'nav-btn candelaria-btn-secondary text-[#a7e068] border-[#6f9b32]/40 font-bold px-3 py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer flex items-center gap-1.5';
   } else if (vistaBtn === 'balance') {
-    btn.className = 'nav-btn bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 font-bold px-3 py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer flex items-center gap-1.5';
+    btn.className = 'nav-btn candelaria-btn-secondary text-[#e5c100] border-[#e5c100]/35 font-bold px-3 py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer flex items-center gap-1.5';
   } else {
-    btn.className = 'nav-btn bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold px-3 py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer flex items-center gap-1.5';
+    btn.className = 'nav-btn candelaria-btn-secondary font-bold px-3 py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer flex items-center gap-1.5';
   }
 }
 
@@ -724,8 +724,8 @@ function renderizarCocina() {
     stage.className = 'kitchen-stage kitchen-stage--idle rounded-3xl p-6 sm:p-10 min-h-[380px] flex flex-col items-center justify-center text-center shadow-2xl';
     stage.innerHTML = `
       <span class="text-5xl mb-3">✅</span>
-      <h2 class="text-2xl sm:text-3xl font-black text-slate-200">Sin pedidos pendientes por alistar</h2>
-      <p class="text-slate-400 mt-2 max-w-md text-sm sm:text-base">
+      <h2 class="text-2xl sm:text-3xl font-black text-[#f4f4e6]">Sin pedidos pendientes por alistar</h2>
+      <p class="text-[#c4d0b8] mt-2 max-w-md text-sm sm:text-base">
         Cuando ingrese un nuevo registro en la tabla de Sheets o en Nuevo Pedido, sonará el timbre y se dictará en voz alta automáticamente.
       </p>
     `;
@@ -736,40 +736,40 @@ function renderizarCocina() {
   stage.className = 'kitchen-stage kitchen-stage--active rounded-3xl p-6 sm:p-10 min-h-[380px] flex flex-col items-center justify-center text-center shadow-2xl';
 
   const tarjetasSabores = [
-    actual.pollo > 0 ? `<div class="bg-slate-950 border-2 border-amber-500/50 rounded-2xl px-6 py-4 min-w-[125px]"><span class="text-4xl sm:text-5xl font-black text-amber-400 block">${actual.pollo}</span><span class="text-sm font-extrabold text-slate-200 mt-1 block">🐔 Pollo</span></div>` : '',
-    actual.cerdo > 0 ? `<div class="bg-slate-950 border-2 border-amber-500/50 rounded-2xl px-6 py-4 min-w-[125px]"><span class="text-4xl sm:text-5xl font-black text-amber-400 block">${actual.cerdo}</span><span class="text-sm font-extrabold text-slate-200 mt-1 block">🐷 Cerdo</span></div>` : '',
-    actual.mixto > 0 ? `<div class="bg-slate-950 border-2 border-amber-500/50 rounded-2xl px-6 py-4 min-w-[125px]"><span class="text-4xl sm:text-5xl font-black text-amber-400 block">${actual.mixto}</span><span class="text-sm font-extrabold text-slate-200 mt-1 block">🍖🍗 Mixto</span></div>` : ''
+    actual.pollo > 0 ? `<div class="candelaria-surface border-2 border-[#e5c100]/55 rounded-2xl px-6 py-4 min-w-[125px]"><span class="text-4xl sm:text-5xl font-black text-[#e5c100] block">${actual.pollo}</span><span class="text-sm font-extrabold text-[#f4f4e6] mt-1 block">🐔 Pollo</span></div>` : '',
+    actual.cerdo > 0 ? `<div class="candelaria-surface border-2 border-[#e5c100]/55 rounded-2xl px-6 py-4 min-w-[125px]"><span class="text-4xl sm:text-5xl font-black text-[#e5c100] block">${actual.cerdo}</span><span class="text-sm font-extrabold text-[#f4f4e6] mt-1 block">🐷 Cerdo</span></div>` : '',
+    actual.mixto > 0 ? `<div class="candelaria-surface border-2 border-[#e5c100]/55 rounded-2xl px-6 py-4 min-w-[125px]"><span class="text-4xl sm:text-5xl font-black text-[#e5c100] block">${actual.mixto}</span><span class="text-sm font-extrabold text-[#f4f4e6] mt-1 block">🍖🍗 Mixto</span></div>` : ''
   ].join('');
 
   stage.innerHTML = `
     <div class="flex flex-wrap items-center justify-center gap-2 mb-3">
-      <span class="bg-amber-500 text-slate-950 text-xs sm:text-sm font-black px-3.5 py-1 rounded-full uppercase tracking-wide">
+      <span class="candelaria-btn-primary text-xs sm:text-sm font-black px-3.5 py-1 rounded-full uppercase tracking-wide">
         Orden #${actual.id}
       </span>
-      <span class="bg-slate-800 text-slate-300 text-xs font-bold px-3 py-1 rounded-full">
+      <span class="candelaria-btn-secondary text-xs font-bold px-3 py-1 rounded-full">
         🕒 ${actual.fecha}
       </span>
-      ${enCola.length > 1 ? `<span class="bg-blue-500/20 text-blue-300 border border-blue-500/40 text-xs font-bold px-3 py-1 rounded-full">+${enCola.length - 1} en espera</span>` : ''}
+      ${enCola.length > 1 ? `<span class="bg-sky-500/20 text-sky-200 border border-sky-400/40 text-xs font-bold px-3 py-1 rounded-full">+${enCola.length - 1} en espera</span>` : ''}
     </div>
 
     <h1 class="text-3xl sm:text-5xl font-black text-white tracking-tight">${actual.cliente}</h1>
-    <p class="text-slate-400 text-sm sm:text-base mt-1">📍 ${actual.direccion} • 📞 ${actual.telefono}</p>
+    <p class="text-[#c4d0b8] text-sm sm:text-base mt-1">📍 ${actual.direccion} • 📞 ${actual.telefono}</p>
 
     <div class="flex flex-wrap justify-center gap-4 my-6">
       ${tarjetasSabores}
     </div>
 
-    ${actual.obs ? `<div class="bg-amber-500/15 border border-amber-500/40 text-amber-200 px-4 py-2.5 rounded-xl text-sm font-bold mb-5 max-w-lg">⚠️ Nota: ${actual.obs}</div>` : ''}
+    ${actual.obs ? `<div class="bg-[#e5c100]/15 border border-[#e5c100]/45 text-[#fef08a] px-4 py-2.5 rounded-xl text-sm font-bold mb-5 max-w-lg">⚠️ Nota: ${actual.obs}</div>` : ''}
 
     <div class="flex flex-wrap items-center justify-center gap-3 w-full max-w-md">
-      <button type="button" data-action="repeat-voice" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold py-4 px-5 rounded-2xl text-base transition cursor-pointer">
+      <button type="button" data-action="repeat-voice" class="candelaria-btn-secondary font-bold py-4 px-5 rounded-2xl text-base transition cursor-pointer">
         🔊 Repetir Voz
       </button>
-      <button type="button" data-action="mark-ready" data-order-id="${actual.id}" class="flex-1 bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 font-black py-4 px-6 rounded-2xl text-lg transition shadow-lg shadow-emerald-500/25 cursor-pointer">
+      <button type="button" data-action="mark-ready" data-order-id="${actual.id}" class="flex-1 bg-[#5b8c2a] hover:bg-[#6ba333] active:scale-[0.98] text-[#f4f4e6] font-black py-4 px-6 rounded-2xl text-lg transition shadow-lg cursor-pointer">
         ✅ LISTO (Espacio)
       </button>
     </div>
-    <p class="text-xs text-slate-500 mt-3">Oprime la tecla <strong>Espacio</strong> o el botón verde para pasar al siguiente pedido</p>
+    <p class="text-xs text-[#9cb08c] mt-3">Oprime la tecla <strong>Espacio</strong> o el botón verde para pasar al siguiente pedido</p>
   `;
 
   if (state.pedidoEnPantallaId !== actual.id) {
@@ -809,12 +809,12 @@ function cambiarSubVistaDomi(subvista) {
   dom.driverSubViewDisponibles.classList.toggle('hidden', esReparto);
 
   dom.tabDomiReparto.className = esReparto
-    ? 'bg-purple-600 text-white font-extrabold py-3 px-4 rounded-xl text-sm sm:text-base transition cursor-pointer flex items-center justify-center gap-2 shadow'
-    : 'bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-3 px-4 rounded-xl text-sm sm:text-base transition cursor-pointer flex items-center justify-center gap-2';
+    ? 'bg-[#5b8c2a] text-[#f4f4e6] font-extrabold py-3 px-4 rounded-xl text-sm sm:text-base transition cursor-pointer flex items-center justify-center gap-2 shadow'
+    : 'candelaria-btn-secondary font-bold py-3 px-4 rounded-xl text-sm sm:text-base transition cursor-pointer flex items-center justify-center gap-2';
 
   dom.tabDomiDisponibles.className = !esReparto
-    ? 'bg-amber-500 text-slate-950 font-extrabold py-3 px-4 rounded-xl text-sm sm:text-base transition cursor-pointer flex items-center justify-center gap-2 shadow'
-    : 'bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-3 px-4 rounded-xl text-sm sm:text-base transition cursor-pointer flex items-center justify-center gap-2';
+    ? 'candelaria-btn-primary font-extrabold py-3 px-4 rounded-xl text-sm sm:text-base transition cursor-pointer flex items-center justify-center gap-2 shadow'
+    : 'candelaria-btn-secondary font-bold py-3 px-4 rounded-xl text-sm sm:text-base transition cursor-pointer flex items-center justify-center gap-2';
 }
 
 function solicitarCambioDomi() {
@@ -904,66 +904,66 @@ function renderizarDomiciliario() {
 
   if (misPedidos.length === 0) {
     dom.driverActiveOrdersList.innerHTML = `
-      <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-8 text-center">
-        <p class="text-slate-300 font-bold">No tienes pedidos asignados en reparto.</p>
-        <p class="text-xs text-slate-400 mt-1">Ve a la pestaña <strong>Disponibles para Tomar</strong> para seleccionar domicilios.</p>
+      <div class="candelaria-surface rounded-2xl p-8 text-center">
+        <p class="text-[#f4f4e6] font-bold">No tienes pedidos asignados en reparto.</p>
+        <p class="text-xs text-[#b8c4ab] mt-1">Ve a la pestaña <strong>Disponibles para Tomar</strong> para seleccionar domicilios.</p>
       </div>
     `;
   } else {
     dom.driverActiveOrdersList.innerHTML = misPedidos.map((p) => {
       const telLimpio = p.telefono.replace(/\D/g, '');
       const telWhatsApp = telLimpio.startsWith('57') ? telLimpio : `57${telLimpio}`;
-      const msgWa = encodeURIComponent(`Hola ${p.cliente}, soy ${state.domiciliarioActivo} de los pasteles. Voy en camino con tu pedido #${p.id} hacia ${p.direccion}.`);
+      const msgWa = encodeURIComponent(`Hola ${p.cliente}, soy ${state.domiciliarioActivo} de Candelaria Sabor y Sazón. Voy en camino con tu pedido #${p.id} hacia ${p.direccion}.`);
 
       return `
-        <div class="bg-slate-900 border-2 border-purple-500/50 rounded-2xl p-5 shadow-lg space-y-4">
+        <div class="candelaria-card border-2 border-[#e5c100]/55 rounded-2xl p-5 shadow-lg space-y-4">
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div>
               <div class="flex items-center gap-2">
-                <span class="bg-purple-600 text-white text-xs font-black px-2.5 py-0.5 rounded-md">#${p.id}</span>
-                <span class="text-xs font-bold ${p.listoEnCocina ? 'text-emerald-400' : 'text-amber-400'}">
+                <span class="candelaria-btn-primary text-xs font-black px-2.5 py-0.5 rounded-md">#${p.id}</span>
+                <span class="text-xs font-bold ${p.listoEnCocina ? 'text-[#a7e068]' : 'text-[#e5c100]'}">
                   ${p.listoEnCocina ? '✅ Listo en cocina' : '⏳ Alistando en cocina'}
                 </span>
               </div>
               <h3 class="text-xl font-black text-white mt-1">${p.cliente}</h3>
-              <p class="text-sm text-slate-300">📍 ${p.direccion}</p>
+              <p class="text-sm text-[#d7decb]">📍 ${p.direccion}</p>
             </div>
             <div class="text-right">
-              <span class="text-xs text-slate-400 block">Total a Cobrar</span>
-              <span class="text-2xl font-black text-emerald-400">${formatMoney(p.valor)}</span>
-              <span class="text-xs font-bold block ${p.estadoCompra === 'Pagado' ? 'text-emerald-300' : 'text-amber-300'}">${p.estadoCompra}</span>
+              <span class="text-xs text-[#b8c4ab] block">Total a Cobrar</span>
+              <span class="text-2xl font-black text-[#a7e068]">${formatMoney(p.valor)}</span>
+              <span class="text-xs font-bold block ${p.estadoCompra === 'Pagado' ? 'text-[#a7e068]' : 'text-[#e5c100]'}">${p.estadoCompra}</span>
             </div>
           </div>
 
-          <div class="bg-slate-950 rounded-xl p-3 text-sm flex flex-wrap gap-3 font-bold text-slate-200">
+          <div class="candelaria-surface rounded-xl p-3 text-sm flex flex-wrap gap-3 font-bold text-[#f4f4e6]">
             ${p.pollo > 0 ? `<span>🐔 ${p.pollo} Pollo</span>` : ''}
             ${p.cerdo > 0 ? `<span>🐷 ${p.cerdo} Cerdo</span>` : ''}
             ${p.mixto > 0 ? `<span>🍖🍗 ${p.mixto} Mixto</span>` : ''}
-            ${p.domicilioValor > 0 ? `<span class="text-slate-400">(Domi: ${formatMoney(p.domicilioValor)})</span>` : ''}
+            ${p.domicilioValor > 0 ? `<span class="text-[#b8c4ab]">(Domi: ${formatMoney(p.domicilioValor)})</span>` : ''}
           </div>
 
-          ${p.obs ? `<p class="text-xs bg-amber-500/15 border border-amber-500/30 text-amber-200 px-3 py-2 rounded-lg">⚠️ ${p.obs}</p>` : ''}
+          ${p.obs ? `<p class="text-xs bg-[#e5c100]/15 border border-[#e5c100]/40 text-[#fef08a] px-3 py-2 rounded-lg">⚠️ ${p.obs}</p>` : ''}
 
           <div class="grid grid-cols-2 gap-2.5">
-            <a href="tel:${telLimpio}" class="bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold py-2.5 px-3 rounded-xl text-sm text-center transition flex items-center justify-center gap-1.5">
+            <a href="tel:${telLimpio}" class="candelaria-btn-secondary font-bold py-2.5 px-3 rounded-xl text-sm text-center transition flex items-center justify-center gap-1.5">
               <span>📞</span> <span>Llamar (${p.telefono})</span>
             </a>
-            <a href="https://wa.me/${telWhatsApp}?text=${msgWa}" target="_blank" rel="noopener noreferrer" class="bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 font-bold py-2.5 px-3 rounded-xl text-sm text-center transition flex items-center justify-center gap-1.5">
+            <a href="https://wa.me/${telWhatsApp}?text=${msgWa}" target="_blank" rel="noopener noreferrer" class="bg-[#4e7a27]/35 hover:bg-[#4e7a27]/50 border border-[#6f9b32]/60 text-[#dff5c7] font-bold py-2.5 px-3 rounded-xl text-sm text-center transition flex items-center justify-center gap-1.5">
               <span>💬</span> <span>WhatsApp</span>
             </a>
           </div>
 
-          <div class="pt-3 border-t border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-            <button type="button" data-action="request-return-queue" data-order-id="${p.id}" class="bg-slate-800 hover:bg-red-950/70 hover:text-red-300 border border-slate-700 text-slate-300 font-bold py-2.5 px-3.5 rounded-xl text-xs transition cursor-pointer">
+          <div class="pt-3 border-t border-[#34581d]/70 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+            <button type="button" data-action="request-return-queue" data-order-id="${p.id}" class="candelaria-btn-secondary hover:bg-red-950/70 hover:text-red-300 font-bold py-2.5 px-3.5 rounded-xl text-xs transition cursor-pointer">
               ↩️ Quitar y poner en cola
             </button>
 
             <div class="flex items-center gap-2">
-              <select id="pagoDomi-${p.id}" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-100 focus:outline-none focus:border-emerald-500">
+              <select id="pagoDomi-${p.id}" class="candelaria-input rounded-xl px-3 py-2.5 text-sm font-bold focus:outline-none">
                 <option value="Efectivo" ${p.medioPago === 'Efectivo' ? 'selected' : ''}>💵 Efectivo</option>
                 <option value="Transferencia" ${p.medioPago === 'Transferencia' ? 'selected' : ''}>🏦 Transferencia</option>
               </select>
-              <button type="button" data-action="mark-delivered" data-order-id="${p.id}" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black py-2.5 px-4 rounded-xl text-sm transition cursor-pointer">
+              <button type="button" data-action="mark-delivered" data-order-id="${p.id}" class="bg-[#5b8c2a] hover:bg-[#6ba333] text-[#f4f4e6] font-black py-2.5 px-4 rounded-xl text-sm transition cursor-pointer">
                 ✅ Entregado
               </button>
             </div>
@@ -975,27 +975,27 @@ function renderizarDomiciliario() {
 
   if (disponibles.length === 0) {
     dom.driverAvailableOrdersList.innerHTML = `
-      <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-8 text-center">
-        <p class="text-slate-300 font-bold">No hay pedidos disponibles sin asignar en este momento.</p>
+      <div class="candelaria-surface rounded-2xl p-8 text-center">
+        <p class="text-[#f4f4e6] font-bold">No hay pedidos disponibles sin asignar en este momento.</p>
       </div>
     `;
   } else {
     dom.driverAvailableOrdersList.innerHTML = disponibles.map((p) => `
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div class="candelaria-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="space-y-1">
           <div class="flex items-center gap-2">
-            <span class="bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-black px-2.5 py-0.5 rounded-md">#${p.id}</span>
-            <span class="text-xs font-bold ${p.listoEnCocina ? 'text-emerald-400' : 'text-blue-400'}">
+            <span class="bg-[#e5c100]/15 text-[#e5c100] border border-[#e5c100]/40 text-xs font-black px-2.5 py-0.5 rounded-md">#${p.id}</span>
+            <span class="text-xs font-bold ${p.listoEnCocina ? 'text-[#a7e068]' : 'text-sky-300'}">
               ${p.listoEnCocina ? '✅ Listo para llevar' : '⏳ En cocina'}
             </span>
           </div>
           <h3 class="text-lg font-black text-white">${p.cliente}</h3>
-          <p class="text-sm text-slate-300">📍 ${p.direccion}</p>
-          <p class="text-xs font-bold text-slate-400">
-            ${p.pollo ? `${p.pollo} Pollo ` : ''}${p.cerdo ? `${p.cerdo} Cerdo ` : ''}${p.mixto ? `${p.mixto} Mixto` : ''} • Total: <span class="text-emerald-400">${formatMoney(p.valor)}</span> (${p.medioPago})
+          <p class="text-sm text-[#d7decb]">📍 ${p.direccion}</p>
+          <p class="text-xs font-bold text-[#b8c4ab]">
+            ${p.pollo ? `${p.pollo} Pollo ` : ''}${p.cerdo ? `${p.cerdo} Cerdo ` : ''}${p.mixto ? `${p.mixto} Mixto` : ''} • Total: <span class="text-[#a7e068]">${formatMoney(p.valor)}</span> (${p.medioPago})
           </p>
         </div>
-        <button type="button" data-action="take-order" data-order-id="${p.id}" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-3 px-5 rounded-xl text-sm transition cursor-pointer shrink-0">
+        <button type="button" data-action="take-order" data-order-id="${p.id}" class="candelaria-btn-primary font-black py-3 px-5 rounded-xl text-sm transition cursor-pointer shrink-0">
           🛵 Tomar Pedido
         </button>
       </div>
@@ -1015,7 +1015,7 @@ function renderizarTablaSheets() {
   if (pedidosVisibles.length === 0) {
     dom.sheetsTableBody.innerHTML = `
       <tr>
-        <td colspan="15" class="py-8 text-center text-slate-400 font-semibold">
+        <td colspan="15" class="py-8 text-center text-[#b8c4ab] font-semibold">
           No hay registros para el filtro seleccionado. Crea un pedido o usa "Simular Registro Sheets".
         </td>
       </tr>
@@ -1032,22 +1032,22 @@ function renderizarTablaSheets() {
     const compraClase = p.estadoCompra === 'Pagado' ? 'buy-badge--pagado' : 'buy-badge--debe';
 
     return `
-      <tr class="hover:bg-slate-800/40 transition">
-        <td class="py-2.5 px-3 font-black text-amber-400">${p.id}</td>
-        <td class="py-2.5 px-3 text-slate-300">${p.fecha}</td>
+      <tr class="hover:bg-[#24471b]/45 transition">
+        <td class="py-2.5 px-3 font-black text-[#e5c100]">${p.id}</td>
+        <td class="py-2.5 px-3 text-[#d7decb]">${p.fecha}</td>
         <td class="py-2.5 px-3 font-bold text-white">${p.cliente}</td>
-        <td class="py-2.5 px-3 font-bold text-purple-300">${p.domi || '-'}</td>
+        <td class="py-2.5 px-3 font-bold text-[#fde047]">${p.domi || '-'}</td>
         <td class="py-2.5 px-3 text-center font-bold">${p.cerdo}</td>
         <td class="py-2.5 px-3 text-center font-bold">${p.pollo}</td>
         <td class="py-2.5 px-3 text-center font-bold">${p.mixto}</td>
-        <td class="py-2.5 px-3 text-center font-black text-amber-300">${p.totalPasteles}</td>
-        <td class="py-2.5 px-3 text-slate-300">${p.direccion}</td>
-        <td class="py-2.5 px-3 text-slate-300">${p.telefono}</td>
+        <td class="py-2.5 px-3 text-center font-black text-[#e5c100]">${p.totalPasteles}</td>
+        <td class="py-2.5 px-3 text-[#d7decb]">${p.direccion}</td>
+        <td class="py-2.5 px-3 text-[#d7decb]">${p.telefono}</td>
         <td class="py-2.5 px-3"><span class="status-badge ${estadoClase}">${p.estado}</span></td>
-        <td class="py-2.5 px-3 font-black text-emerald-400">${formatMoney(p.valor)}</td>
-        <td class="py-2.5 px-3 font-semibold text-slate-200">${p.medioPago}</td>
+        <td class="py-2.5 px-3 font-black text-[#a7e068]">${formatMoney(p.valor)}</td>
+        <td class="py-2.5 px-3 font-semibold text-[#f4f4e6]">${p.medioPago}</td>
         <td class="py-2.5 px-3"><span class="status-badge ${compraClase}">${p.estadoCompra}</span></td>
-        <td class="py-2.5 px-3 text-slate-400">${p.obs || '-'}</td>
+        <td class="py-2.5 px-3 text-[#b8c4ab]">${p.obs || '-'}</td>
       </tr>
     `;
   }).join('');
@@ -1128,14 +1128,14 @@ function renderizarBalance() {
 
   dom.balUtilidadNeta.textContent = `${m.utilidadNeta < 0 ? '-' : ''}${formatMoney(Math.abs(m.utilidadNeta))}`;
   if (m.utilidadNeta >= 0) {
-    dom.balUtilidadNeta.className = 'text-2xl font-black text-emerald-400 mt-1 block';
-    dom.balCardUtilidad.className = 'bg-slate-950 border-2 border-emerald-500/60 rounded-2xl p-4';
-    dom.balEstadoUtilidad.className = 'text-xs font-bold text-emerald-300 mt-1 block';
+    dom.balUtilidadNeta.className = 'text-2xl font-black text-[#a7e068] mt-1 block';
+    dom.balCardUtilidad.className = 'candelaria-surface border-2 border-[#a7e068]/70 rounded-2xl p-4';
+    dom.balEstadoUtilidad.className = 'text-xs font-bold text-[#c7f08c] mt-1 block';
     dom.balEstadoUtilidad.textContent = '✅ Costos cubiertos • En ganancia';
   } else {
-    dom.balUtilidadNeta.className = 'text-2xl font-black text-amber-400 mt-1 block';
-    dom.balCardUtilidad.className = 'bg-slate-950 border-2 border-slate-800 rounded-2xl p-4';
-    dom.balEstadoUtilidad.className = 'text-xs font-bold text-amber-300 mt-1 block';
+    dom.balUtilidadNeta.className = 'text-2xl font-black text-[#e5c100] mt-1 block';
+    dom.balCardUtilidad.className = 'candelaria-surface border-2 rounded-2xl p-4';
+    dom.balEstadoUtilidad.className = 'text-xs font-bold text-[#e5c100] mt-1 block';
     dom.balEstadoUtilidad.textContent = `Faltan ${Math.max(0, m.minimo - m.vendidos)} pasteles para cubrir costo`;
   }
 
@@ -1147,36 +1147,36 @@ function renderizarBalance() {
   dom.balTotalDebe.textContent = formatMoney(m.totalDebe);
 
   dom.balDriversGrid.innerHTML = m.cuadresDomi.map((d) => `
-    <div class="bg-slate-950 border border-slate-800 rounded-2xl p-5 space-y-3">
-      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+    <div class="candelaria-surface rounded-2xl p-5 space-y-3">
+      <div class="flex items-center justify-between border-b border-[#34581d]/70 pb-3">
         <div class="flex items-center gap-2.5">
           <span class="text-2xl">${d.nombre === 'Mateo' ? '🧢' : '🪖'}</span>
           <div>
             <h4 class="text-lg font-black text-white">${d.nombre}</h4>
-            <span class="text-xs text-slate-400">${d.entregadosCount} entregados • ${d.enRutaCount} en ruta</span>
+            <span class="text-xs text-[#b8c4ab]">${d.entregadosCount} entregados • ${d.enRutaCount} en ruta</span>
           </div>
         </div>
-        <span class="bg-slate-900 border border-slate-700 text-amber-300 text-xs font-bold px-3 py-1 rounded-full">
+        <span class="candelaria-btn-secondary text-[#e5c100] text-xs font-bold px-3 py-1 rounded-full">
           Base: ${formatMoney(d.baseInicial)}
         </span>
       </div>
 
       <div class="space-y-2 text-sm">
-        <div class="flex justify-between text-slate-300">
+        <div class="flex justify-between text-[#d7decb]">
           <span>Base inicial entregada:</span>
           <span class="font-bold">${formatMoney(d.baseInicial)}</span>
         </div>
-        <div class="flex justify-between text-emerald-300">
+        <div class="flex justify-between text-[#c7f08c]">
           <span>+ Cobrado en Efectivo:</span>
           <span class="font-bold">${formatMoney(d.efectivoCobrado)}</span>
         </div>
-        <div class="flex justify-between text-blue-300">
+        <div class="flex justify-between text-sky-300">
           <span>Cobrado por Transferencia:</span>
           <span class="font-bold">${formatMoney(d.transferenciaCobrada)}</span>
         </div>
-        <div class="pt-2 border-t border-slate-800 flex justify-between items-center">
-          <span class="font-extrabold text-slate-100">💵 Total Efectivo a Entregar en Caja:</span>
-          <span class="text-lg font-black text-emerald-400">${formatMoney(d.totalEfectivoEntregar)}</span>
+        <div class="pt-2 border-t border-[#34581d]/70 flex justify-between items-center">
+          <span class="font-extrabold text-[#f4f4e6]">💵 Total Efectivo a Entregar en Caja:</span>
+          <span class="text-lg font-black text-[#a7e068]">${formatMoney(d.totalEfectivoEntregar)}</span>
         </div>
       </div>
     </div>
@@ -1250,7 +1250,7 @@ function exportarReporteExcel() {
     state.filtroHistorialModo === 'fecha' ? state.filtroHistorialFecha : obtenerFechaHoyISO()
   );
   const sufijo = state.filtroHistorialModo === 'todo' ? 'Historial_Completo' : `${fechaArchivo.dd}-${fechaArchivo.mm}-${fechaArchivo.yyyy}`;
-  XLSX.writeFile(libro, `Reporte_Pasteles_${sufijo}.xlsx`);
+  XLSX.writeFile(libro, `Candelaria_Reporte_${sufijo}.xlsx`);
   mostrarToast('📥 Archivo Excel (.xlsx) descargado con Pedidos, Balance y Cuadres.', 'success');
 }
 
