@@ -67,8 +67,78 @@
 }
 
 .candelaria-header {
-  background-color: rgba(11, 24, 8, 0.96);
+  background-color: rgba(10, 22, 7, 0.97);
   border-bottom: 1px solid var(--candelaria-border);
+}
+
+.candelaria-sidebar {
+  width: 14.5rem;
+  background-color: rgba(9, 20, 6, 0.98);
+  border-right: 1px solid var(--candelaria-border);
+  transition: width 0.22s ease, transform 0.22s ease;
+}
+
+.sidebar-logo-img {
+  transition: width 0.2s ease, height 0.2s ease;
+}
+
+.sidebar-badge {
+  background-color: var(--candelaria-surface);
+  border: 1px solid rgba(229, 193, 0, 0.45);
+  color: var(--candelaria-gold);
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  padding: 0.2rem 0.55rem;
+  border-radius: 9999px;
+}
+
+/* Estado contraído en escritorio */
+@media (min-width: 1024px) {
+  .app-shell.is-sidebar-collapsed .candelaria-sidebar {
+    width: 4.5rem;
+  }
+
+  .app-shell.is-sidebar-collapsed .nav-label,
+  .app-shell.is-sidebar-collapsed .sidebar-subtext,
+  .app-shell.is-sidebar-collapsed .sidebar-badge,
+  .app-shell.is-sidebar-collapsed .candelaria-script {
+    display: none;
+  }
+
+  .app-shell.is-sidebar-collapsed .sidebar-logo-img {
+    width: 2.65rem;
+    height: 2.65rem;
+    margin-bottom: 0;
+  }
+
+  .app-shell.is-sidebar-collapsed .nav-btn,
+  .app-shell.is-sidebar-collapsed .candelaria-sidebar button[data-action] {
+    justify-content: center;
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+}
+
+/* Comportamiento deslizable en móvil / tablet */
+@media (max-width: 1023px) {
+  .candelaria-sidebar {
+    position: fixed;
+    top: 3.35rem;
+    bottom: 0;
+    left: 0;
+    transform: translateX(-100%);
+  }
+
+  .app-shell.is-mobile-sidebar-open .candelaria-sidebar {
+    transform: translateX(0);
+    box-shadow: 20px 0 40px rgba(0, 0, 0, 0.7);
+  }
+}
+
+.voice-select option {
+  background-color: var(--candelaria-surface);
+  color: var(--candelaria-cream);
 }
 
 .candelaria-card {
