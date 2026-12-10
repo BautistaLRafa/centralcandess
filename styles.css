@@ -1,9 +1,9 @@
 :root {
-  --candelaria-bg-deep: #0e1e0a;
-  --candelaria-bg-forest: #162e10;
-  --candelaria-card: #1b3814;
-  --candelaria-surface: #10230c;
-  --candelaria-border: #355d1e;
+  --candelaria-bg-deep: #081205;
+  --candelaria-bg-forest: #0e1e09;
+  --candelaria-card: #12260d;
+  --candelaria-surface: #091506;
+  --candelaria-border: #284715;
   --candelaria-gold: #e5c100;
   --candelaria-amber: #c88a0b;
   --candelaria-leaf: #5b8c2a;
@@ -17,8 +17,8 @@
   body.candelaria-body {
     font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     background-color: var(--candelaria-bg-deep);
-    background-image: radial-gradient(circle at top right, rgba(91, 140, 42, 0.16), transparent 45%),
-                      radial-gradient(circle at bottom left, rgba(200, 138, 11, 0.10), transparent 45%);
+    background-image: radial-gradient(circle at top right, rgba(78, 122, 39, 0.14), transparent 45%),
+                      radial-gradient(circle at bottom left, rgba(200, 138, 11, 0.08), transparent 45%);
     color: var(--candelaria-cream);
   }
 
@@ -34,6 +34,32 @@
   }
 }
 
+.login-backdrop {
+  background-image: linear-gradient(
+      145deg,
+      rgba(8, 20, 5, 0.88) 0%,
+      rgba(16, 38, 10, 0.82) 55%,
+      rgba(7, 16, 5, 0.92) 100%
+    ),
+    url('images/Ingredientes.webp');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.candelaria-pill-tag {
+  background-color: var(--candelaria-surface);
+  border: 1.5px solid rgba(229, 193, 0, 0.55);
+  color: var(--candelaria-gold);
+  padding: 0.35rem 1rem;
+  border-radius: 9999px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  box-shadow: 0 6px 16px -4px rgba(0, 0, 0, 0.6);
+  user-select: none;
+}
+
 .candelaria-script {
   font-family: 'Cormorant Garamond', Georgia, serif;
   font-style: italic;
@@ -41,7 +67,7 @@
 }
 
 .candelaria-header {
-  background-color: rgba(18, 38, 13, 0.96);
+  background-color: rgba(11, 24, 8, 0.96);
   border-bottom: 1px solid var(--candelaria-border);
 }
 
@@ -52,7 +78,7 @@
 
 .candelaria-surface {
   background-color: var(--candelaria-surface);
-  border: 1px solid rgba(91, 140, 42, 0.35);
+  border: 1px solid rgba(78, 122, 39, 0.35);
 }
 
 .candelaria-input {
@@ -78,25 +104,13 @@
 }
 
 .candelaria-btn-secondary {
-  background-color: #24471b;
+  background-color: #193412;
   border: 1px solid var(--candelaria-border);
   color: var(--candelaria-cream);
 }
 
 .candelaria-btn-secondary:hover {
-  background-color: #2d5722;
-}
-
-.candelaria-brand-badge {
-  width: 5.5rem;
-  height: 5.5rem;
-  border-radius: 1.5rem;
-  background-color: var(--candelaria-brown);
-  border: 1.5px solid rgba(229, 193, 0, 0.45);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 12px 24px -8px rgba(0, 0, 0, 0.55);
+  background-color: #214318;
 }
 
 /* Notificaciones Toast */
@@ -117,7 +131,7 @@
 }
 
 .toast--success {
-  background-color: rgba(20, 48, 14, 0.97);
+  background-color: rgba(16, 38, 11, 0.97);
   border-color: rgb(132, 204, 22);
   color: rgb(217, 249, 157);
 }
@@ -135,7 +149,7 @@
 }
 
 .toast--info {
-  background-color: rgba(16, 35, 12, 0.97);
+  background-color: rgba(11, 25, 8, 0.97);
   border-color: rgb(111, 155, 50);
   color: var(--candelaria-cream);
 }
