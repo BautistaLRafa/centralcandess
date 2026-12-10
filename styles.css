@@ -20,7 +20,6 @@
     color: var(--candelaria-cream);
   }
 
-  /* Elimina flechas nativas en inputs numéricos para mantener un control limpio */
   input[type="number"]::-webkit-inner-spin-button,
   input[type="number"]::-webkit-outer-spin-button {
     -webkit-appearance: none;
@@ -73,12 +72,6 @@
   user-select: none;
 }
 
-.candelaria-script {
-  font-family: 'Cormorant Garamond', Georgia, serif;
-  font-style: italic;
-  font-weight: 700;
-}
-
 .candelaria-header {
   background-color: rgba(10, 22, 7, 0.98);
   border-bottom: 1px solid var(--candelaria-border);
@@ -122,7 +115,6 @@
   border-radius: 9999px;
 }
 
-/* Estado contraído en escritorio */
 @media (min-width: 1024px) {
   .app-shell.is-sidebar-collapsed .candelaria-sidebar {
     width: 4.5rem;
@@ -146,14 +138,13 @@
   }
 }
 
-/* Comportamiento deslizable en móvil / tablet */
 @media (max-width: 1023px) {
   .candelaria-sidebar {
     position: fixed;
-    top: 4.1rem;
+    top: 0;
     bottom: 0;
     left: 0;
-    height: calc(100vh - 4.1rem);
+    height: 100vh;
     transform: translateX(-100%);
   }
 
@@ -211,7 +202,6 @@
   background-color: #214318;
 }
 
-/* Notificaciones Toast */
 .toast-item {
   pointer-events: auto;
   border-width: 1px;
@@ -252,7 +242,6 @@
   color: var(--candelaria-cream);
 }
 
-/* Indicadores de inventario y punto de equilibrio */
 .stock-pill {
   transition: border-color 0.2s ease, background-color 0.2s ease;
 }
@@ -287,7 +276,6 @@
   color: #ffffff;
 }
 
-/* Escenario de cocina */
 .kitchen-stage {
   background-color: rgba(18, 38, 13, 0.95);
   transition: border-color 0.25s ease, box-shadow 0.25s ease;
@@ -302,7 +290,6 @@
   box-shadow: 0 25px 50px -12px rgba(229, 193, 0, 0.14);
 }
 
-/* Badges de estado en tablas y listas */
 .status-badge {
   padding: 0.125rem 0.5rem;
   border-radius: 0.375rem;
@@ -344,13 +331,11 @@
   color: rgb(252, 165, 165);
 }
 
-/* Fila seleccionada en tabla */
 .order-row--selected {
   background-color: rgba(229, 193, 0, 0.16) !important;
   outline: 1px solid rgba(229, 193, 0, 0.55);
 }
 
-/* Ticket y reporte imprimible ocultos en pantalla */
 .ticket-print-area {
   display: none;
 }
