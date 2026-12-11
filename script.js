@@ -818,7 +818,7 @@ function prepararEImprimirTicket(pedido) {
 
       <div class="ticket-divider"></div>
 
-      <div style="text-align: left;">
+      <div style="text-align: left !important;">
         <div class="ticket-label">DIRECCIÓN</div>
         <div class="ticket-value-dir">${escapeHtml(pedido.direccion)}</div>
       </div>
