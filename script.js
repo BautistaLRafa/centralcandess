@@ -799,9 +799,9 @@ function prepararEImprimirTicket(pedido) {
   if (!pedido || !dom.ticketPrintArea) return;
 
   const lineasPedido = [];
-  if (pedido.pollo > 0) lineasPedido.push(`${pedido.pollo}x Pollo`);
-  if (pedido.cerdo > 0) lineasPedido.push(`${pedido.cerdo}x Cerdo`);
-  if (pedido.mixto > 0) lineasPedido.push(`${pedido.mixto}x Mixto`);
+  if (pedido.pollo > 0) lineasPedido.push(`${pedido.pollo}  Pollo`);
+  if (pedido.cerdo > 0) lineasPedido.push(`${pedido.cerdo}  Cerdo`);
+  if (pedido.mixto > 0) lineasPedido.push(`${pedido.mixto}  Mixto`);
 
   const subtotalPasteles = (pedido.totalPasteles || 0) * obtenerPrecioPastelPedido(pedido);
   const valorDomicilioTicket = pedido.domicilioValor || 0;
@@ -831,18 +831,18 @@ function prepararEImprimirTicket(pedido) {
           <div class="ticket-items-list">${lineasPedido.map((l) => `<div>${escapeHtml(l)}</div>`).join('')}</div>
         </div>
         <div class="ticket-col">
-         <div class="ticket-breakdown">
+          <div class="ticket-breakdown">
             <div class="ticket-breakdown-line">
               <span>Subtotal:</span>
-              <span>${formatMoney(subtotalPasteles)}</span>
+              <span>${formatMoney(subtotalPasteles).replace('$', '').trim()}</span>
             </div>
             <div class="ticket-breakdown-line">
               <span>+Domicilio:</span>
-              <span>${formatMoney(valorDomicilioTicket)}</span>
+              <span>${formatMoney(valorDomicilioTicket).replace('$', '').trim()}</span>
             </div>
             <div class="ticket-breakdown-line ticket-breakdown-line--total">
               <div class="ticket-label">TOTAL</div>
-              <div class="ticket-total-amount">${formatMoney(pedido.valor)}</div>
+              <div class="ticket-total-amount">${formatMoney(pedido.valor).replace('$', '').trim()}</div>
             </div>
           </div>
         </div>
