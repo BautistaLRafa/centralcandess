@@ -818,7 +818,7 @@ function prepararEImprimirTicket(pedido) {
 
       <div class="ticket-divider"></div>
 
-      <div>
+      <div style="text-align: left;">
         <div class="ticket-label">DIRECCIÓN</div>
         <div class="ticket-value-dir">${escapeHtml(pedido.direccion)}</div>
       </div>
@@ -827,8 +827,8 @@ function prepararEImprimirTicket(pedido) {
 
       <div class="ticket-two-cols">
         <div class="ticket-col ticket-col--left">
-          <div class="ticket-label">PEDIDO</div>
-          <div class="ticket-items-list">${lineasPedido.map((l) => `<div>${escapeHtml(l)}</div>`).join('')}</div>
+          <div style="text-align: left;" class="ticket-label">PEDIDO</div>
+         <div class="ticket-items-list">${lineasPedido.map((l) => `<div style="word-spacing: 14px;">${escapeHtml(l)}</div>`).join('')}</div>
         </div>
         <div class="ticket-col">
           <div class="ticket-breakdown">
