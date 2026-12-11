@@ -803,6 +803,9 @@ function prepararEImprimirTicket(pedido) {
   if (pedido.cerdo > 0) lineasPedido.push(`${pedido.cerdo}x Cerdo`);
   if (pedido.mixto > 0) lineasPedido.push(`${pedido.mixto}x Mixto`);
 
+  const subtotalPasteles = (pedido.totalPasteles || 0) * obtenerPrecioPastelPedido(pedido);
+  const valorDomicilioTicket = pedido.domicilioValor || 0;
+
   dom.ticketPrintArea.innerHTML = `
     <div class="ticket-card">
       <img src="images/Logocande1.webp" alt="Logo Candelaria" class="ticket-logo ticket-logo--print-black" />
@@ -828,8 +831,20 @@ function prepararEImprimirTicket(pedido) {
           <div class="ticket-items-list">${lineasPedido.map((l) => `<div>${escapeHtml(l)}</div>`).join('')}</div>
         </div>
         <div class="ticket-col">
-          <div class="ticket-label">TOTAL $</div>
-          <div class="ticket-total-amount">${formatMoney(pedido.valor)}</div>
+         <div class="ticket-breakdown">
+            <div class="ticket-breakdown-line">
+              <span>Subtotal:</span>
+              <span>${formatMoney(subtotalPasteles)}</span>
+            </div>
+            <div class="ticket-breakdown-line">
+              <span>+Domicilio:</span>
+              <span>${formatMoney(valorDomicilioTicket)}</span>
+            </div>
+            <div class="ticket-breakdown-line ticket-breakdown-line--total">
+              <div class="ticket-label">TOTAL</div>
+              <div class="ticket-total-amount">${formatMoney(pedido.valor)}</div>
+            </div>
+          </div>
         </div>
       </div>
 
