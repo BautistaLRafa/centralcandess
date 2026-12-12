@@ -50,6 +50,13 @@ const CREDENCIALES_USUARIOS = {
   }
 };
 
+const MUESTRAS_SHEETS = [
+  { cliente: 'Andrés Mendoza', telefono: '3015551234', direccion: 'Cra 19 # 15-40, El Jardín', pollo: 2, cerdo: 1, mixto: 0, domicilio: 4000, medioPago: 'Transferencia', estadoCompra: 'Pagado', obs: 'Con bastante ají' },
+  { cliente: 'Camila Torres', telefono: '3104449876', direccion: 'Calle 14 # 4-20, Centro Histórico', pollo: 0, cerdo: 2, mixto: 2, domicilio: 3000, medioPago: 'Efectivo', estadoCompra: 'Debe', obs: 'Lleva cambio de $100.000' },
+  { cliente: 'Jorge Eliecer Ruiz', telefono: '3208887766', direccion: 'Av. Libertador # 26-15, Mamatoco', pollo: 1, cerdo: 1, mixto: 1, domicilio: 5000, medioPago: 'Efectivo', estadoCompra: 'Debe', obs: 'Tocar timbre apartamento 302' },
+  { cliente: 'Valentina Barros', telefono: '3152223344', direccion: 'Calle 29 # 12-08, Los Ángeles', pollo: 3, cerdo: 0, mixto: 1, domicilio: 4000, medioPago: 'Transferencia', estadoCompra: 'Pagado', obs: '' }
+];
+
 const state = {
   inventario: { pollo: 40, cerdo: 35, mixto: 25 },
   costoBaseReferencia: 0,
@@ -433,6 +440,7 @@ function sincronizarControlesFiltroJornada() {
 function cacheDomElements() {
   const ids = [
     'toastContainer', 'sidebarBackdrop', 'appSidebar', 'sidebarToggleImg', 'btnToggleSidebar',
+    'btnSimularPedidoSidebar',
     'headerDateDisplay', 'headerTimeDisplay',
     'voiceSelect', 'voiceSpeedSelect', 'ticketPrintArea',
     'roleSelectModal', 'loginForm', 'loginUser', 'loginPass',
@@ -924,6 +932,11 @@ function cerrarCuadreEImprimirBalance() {
 // =========================================================================
 // SESIÓN, CONTROL DE ACCESO POR ROL Y REINICIO DEL SISTEMA
 // =========================================================================
+function actualizarVisibilidadSimularPedido() {
+  if (!dom.btnSimularPedidoSidebar) return;
+  const permitido = state.usuarioActivo === 'admin' || state.usuarioActivo === 'operacion';
+  dom.btnSimularPedidoSidebar.classList.toggle('hidden', !permitido);
+}
 
 function iniciarSesionUsuario() {
   const userKey = dom.loginUser.value;
@@ -943,6 +956,7 @@ function iniciarSesionUsuario() {
   const esAdmin = state.usuarioActivo === 'admin';
   if (dom.btnAdminAjustar) dom.btnAdminAjustar.classList.toggle('hidden', !configUser.vistasPermitidas.includes('jornada'));
   if (dom.btnAdminReiniciar) dom.btnAdminReiniciar.classList.toggle('hidden', !esAdmin);
+  actualizarVisibilidadSimularPedido();
 
   document.querySelectorAll('#mainNav .nav-btn').forEach((btn) => {
     const vistaBtn = btn.getAttribute('data-view');
@@ -975,6 +989,7 @@ function confirmarSalirRol() {
   state.usuarioActivo = null;
   state.domiciliarioActivo = null;
   state.pedidosExpandidosDomi = [];
+  actualizarVisibilidadSimularPedido();
   dom.driverPanel.classList.add('hidden');
   dom.driverLogin.classList.remove('hidden');
   setModalVisible('roleSelectModal', true);
@@ -1453,6 +1468,12 @@ function registrarPedidoManual() {
     mostrarToast(`✅ Pedido ${creado.id} guardado (${creado.fecha}) y enviado a cola.`, 'success');
   }
 }
+
+function simularRegistroDesdeSheets() {
+  if (inventarioAgotado()) {
+    verificarVentaTotal();
+    return;
+  }
 
   const base = MUESTRAS_SHEETS[Math.floor(Math.random() * MUESTRAS_SHEETS.length)];
   let pollo = Math.min(base.pollo, state.inventario.pollo);
@@ -2796,6 +2817,7 @@ function registrarEventos() {
         case 'dismiss-sold-out': cerrarAvisoVentaTotal(); break;
         case 'reopen-sold-out': reabrirAvisoVentaTotal(); break;
         case 'restart-production': reiniciarNuevaProduccion(); break;
+        case 'simulate-sheets': simularRegistroDesdeSheets(); break;
         case 'export-excel': exportarReporteExcel(); break;
         case 'repeat-voice': repetirVozActual(); break;
         case 'print-ticket': imprimirTicketPedido(orderId); break;
@@ -2879,6 +2901,7 @@ window.addEventListener('DOMContentLoaded', () => {
   cacheDomElements();
   cargarHistorialLocal();
   aplicarEstadoSidebar();
+  actualizarVisibilidadSimularPedido();
   sincronizarBotonDescuentoFamiliar();
   actualizarRelojBarraSuperior();
   setInterval(actualizarRelojBarraSuperior, 1000);
