@@ -2190,7 +2190,13 @@ function renderizarItemAcordeonDomi(p, esEnReparto) {
   const expandido = state.pedidosExpandidosDomi.includes(p.id);
   const telLimpio = p.telefono.replace(/\D/g, '');
   const telWhatsApp = telLimpio.startsWith('57') ? telLimpio : `57${telLimpio}`;
-  const msgTexto = `Hola ${p.cliente}👋🏻 soy el domiciliario de Candelaria Sabor & sazon. Ya voy en camino con tu pedido de pasteles hacia ${p.direccion} agradecemos tu espera 🙏🏻`;
+  const msgTexto = `Hola ${p.cliente}👋🏻
+  
+  Soy el domiciliario de Candelaria Sabor & sazon. Ya voy en camino con tu pedido de pasteles hacia:
+  
+  ${p.direccion} 
+  
+  Agradecemos tu espera 🙏🏻`;
   const msgWa = encodeURIComponent(msgTexto);
 
   const botonVoyOUnNo = esEnReparto
