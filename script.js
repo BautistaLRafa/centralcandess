@@ -1525,23 +1525,6 @@ async function registrarPedidoManual() {
   }
 }
 
-  const base = MUESTRAS_SHEETS[Math.floor(Math.random() * MUESTRAS_SHEETS.length)];
-  let pollo = Math.min(base.pollo, state.inventario.pollo);
-  let cerdo = Math.min(base.cerdo, state.inventario.cerdo);
-  let mixto = Math.min(base.mixto, state.inventario.mixto);
-
-  if (pollo + cerdo + mixto === 0) {
-    if (state.inventario.pollo > 0) pollo = 1;
-    else if (state.inventario.cerdo > 0) cerdo = 1;
-    else if (state.inventario.mixto > 0) mixto = 1;
-  }
-
-  const creado = validarYCrearPedido({ ...base, pollo, cerdo, mixto });
-  if (creado) {
-    mostrarToast(`📊 Pedido simulado: ${creado.id} (${creado.cliente})`, 'info');
-  }
-}
-
 function seleccionarPedidoEnTabla(id) {
   state.pedidoSeleccionadoId = state.pedidoSeleccionadoId === id ? null : id;
   renderizarDetallePedidoSeleccionado();
