@@ -89,8 +89,10 @@ const state = {
 const dom = {};
 let db = null;
 let jornadaRef = null;
+let inventarioGlobalRef = null;
 let pedidosRef = null;
 let costosRef = null;
+let suprimirSyncFirebase = false;
 
 function normalizarEstadoPedido(pedido) {
   const base = {
@@ -137,14 +139,36 @@ function inicializarFirebase() {
     const app = initializeApp(firebaseConfig);
     db = getDatabase(app);
     jornadaRef = ref(db, 'jornada');
+    inventarioGlobalRef = ref(db, 'inventarioGlobal');
     pedidosRef = ref(db, 'pedidos');
     costosRef = ref(db, 'costos');
     state.firebaseReady = true;
 
+    onValue(inventarioGlobalRef, (snap) => {
+      const inv = snap.val();
+      if (!inv) return;
+      suprimirSyncFirebase = true;
+      state.inventario = {
+        pollo: nonNegInt(inv.pollo),
+        cerdo: nonNegInt(inv.cerdo),
+        mixto: nonNegInt(inv.mixto)
+      };
+      guardarHistorialLocalSolo();
+      actualizarBarraInventario();
+      actualizarTodasLasVistas();
+      verificarVentaTotal();
+      suprimirSyncFirebase = false;
+    }, (err) => {
+      console.warn('Error escuchando inventarioGlobal en Firebase:', err);
+    });
+
     onValue(jornadaRef, (snap) => {
       const data = snap.val();
       if (!data) return;
-      if (data.inventario) state.inventario = { pollo: 0, cerdo: 0, mixto: 0, ...data.inventario };
+      suprimirSyncFirebase = true;
+      if (data.inventario && !inventarioGlobalRef) {
+        state.inventario = { pollo: 0, cerdo: 0, mixto: 0, ...data.inventario };
+      }
       if (typeof data.costoBaseReferencia === 'number') state.costoBaseReferencia = data.costoBaseReferencia;
       if (data.basesDomiciliarios) state.basesDomiciliarios = { Mateo: 50000, Rafael: 50000, ...data.basesDomiciliarios };
       if (typeof data.jornadaIniciada === 'boolean') state.jornadaIniciada = data.jornadaIniciada;
@@ -156,6 +180,7 @@ function inicializarFirebase() {
       actualizarBarraInventario();
       actualizarTodasLasVistas();
       verificarVentaTotal();
+      suprimirSyncFirebase = false;
     }, (err) => {
       console.warn('Error escuchando jornada en Firebase:', err);
     });
@@ -190,17 +215,30 @@ function inicializarFirebase() {
 }
 
 function sincronizarJornadaFirebase() {
-  if (!state.firebaseReady || !jornadaRef) return;
-  update(jornadaRef, {
-    inventario: state.inventario,
-    costoBaseReferencia: state.costoBaseReferencia,
-    basesDomiciliarios: state.basesDomiciliarios,
-    jornadaIniciada: state.jornadaIniciada,
-    avisoVentaTotalMostrado: state.avisoVentaTotalMostrado,
-    secuenciaOrden: state.secuenciaOrden,
-    secuenciaCosto: state.secuenciaCosto,
+  if (!state.firebaseReady || !db || suprimirSyncFirebase) return;
+
+  const invPayload = {
+    pollo: nonNegInt(state.inventario.pollo),
+    cerdo: nonNegInt(state.inventario.cerdo),
+    mixto: nonNegInt(state.inventario.mixto),
     actualizadoEn: Date.now()
-  }).catch((err) => console.warn('Error guardando jornada en Firebase:', err));
+  };
+
+  update(ref(db, 'inventarioGlobal'), invPayload).catch((err) => {
+    console.warn('Error guardando inventarioGlobal en Firebase:', err);
+  });
+
+  if (jornadaRef) {
+    update(jornadaRef, {
+      costoBaseReferencia: state.costoBaseReferencia,
+      basesDomiciliarios: state.basesDomiciliarios,
+      jornadaIniciada: state.jornadaIniciada,
+      avisoVentaTotalMostrado: state.avisoVentaTotalMostrado,
+      secuenciaOrden: state.secuenciaOrden,
+      secuenciaCosto: state.secuenciaCosto,
+      actualizadoEn: Date.now()
+    }).catch((err) => console.warn('Error guardando jornada en Firebase:', err));
+  }
 }
 
 function guardarPedidoFirebase(pedido) {
@@ -1214,9 +1252,11 @@ function aplicarActualizacionJornada() {
   guardarHistorialLocal();
   guardarJornadaPorFechaFirebase(hoyISO, {
     fechaISO: hoyISO,
+    fecha: obtenerFechaFormateada(hoyISO),
     inventarioAsignado: { pollo, cerdo, mixto },
     costoBaseReferencia,
-    basesDomiciliarios: { Mateo: baseMateo, Rafael: baseRafael }
+    basesDomiciliarios: { Mateo: baseMateo, Rafael: baseRafael },
+    jornadaIniciada: true
   });
 
   setModalVisible('confirmUpdateJornadaModal', false);
