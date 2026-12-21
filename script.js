@@ -1,6 +1,3 @@
-// =========================================================================
-// IMPORTACIONES FIREBASE REALTIME DATABASE
-// =========================================================================
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
 import {
   getDatabase,
@@ -21,78 +18,237 @@ const PRECIO_PASTEL_FAMILIAR = 18000;
 const SABORES = ['pollo', 'cerdo', 'mixto'];
 const REPARTIDORES = ['Mateo', 'Rafael'];
 const LOW_STOCK_THRESHOLD = 5;
-const STORAGE_KEY = 'pasteles_sistema_historial_v1';
+const STORAGE_KEY = 'pasteles_sistema_historial_v2';
+const VOICE_PREF_KEY = 'centralcandess_voz_seleccionada';
+const VOICE_SPEED_KEY = 'centralcandess_voz_velocidad';
+const SIDEBAR_PREF_KEY = 'centralcandess_sidebar_colapsado';
+const RUTA_CAMPANA = 'sounds/campana-de-box.mp3';
+
+const VELOCIDADES_VOZ = {
+  lenta: { rate: 0.82, label: 'Lenta' },
+  normal: { rate: 1.02, label: 'Normal' },
+  rapida: { rate: 1.25, label: 'Rápida' }
+};
 
 const CREDENCIALES_USUARIOS = {
   admin: {
     clave: 'Candess',
     nombre: 'Admin',
-    vistasPermitidas: ['cocina', 'pedidos', 'domiciliario', 'balance', 'sheets'],
+    vistasPermitidas: ['jornada', 'cocina', 'pedidos', 'costos', 'balance', 'domiciliario'],
     vistaInicial: 'balance'
   },
-  cocina: {
+  operacion: {
     clave: 'Pastel',
-    nombre: 'Cocina',
-    vistasPermitidas: ['cocina'],
+    nombre: 'Cocina y Pedidos',
+    vistasPermitidas: ['cocina', 'pedidos', 'jornada'],
     vistaInicial: 'cocina'
-  },
-  pedidos: {
-    clave: 'Whatsapp',
-    nombre: 'Pedidos',
-    vistasPermitidas: ['pedidos'],
-    vistaInicial: 'pedidos'
   },
   domiciliario: {
     clave: 'Moto',
     nombre: 'Domicilio',
-    vistasPermitidas: ['domiciliario'],
+    vistasPermitidas: ['domiciliario', 'cuadre-domi'],
     vistaInicial: 'domiciliario'
   }
 };
 
-const ESTILOS_VOZ = {
-  natural: { rate: 1.0, pitch: 1.0 },
-  clara: { rate: 0.88, pitch: 1.0 },
-  dinamica: { rate: 1.15, pitch: 1.05 },
-  grave: { rate: 0.94, pitch: 0.82 },
-  aguda: { rate: 1.04, pitch: 1.18 }
-};
-
 const state = {
   inventario: { pollo: 40, cerdo: 35, mixto: 25 },
-  costoBaseReferencia: 880000,
-  costosDetallados: [],
-  secuenciaCosto: 1,
+  costoBaseReferencia: 0,
   basesDomiciliarios: { Mateo: 50000, Rafael: 50000 },
   jornadaIniciada: false,
   avisoVentaTotalMostrado: false,
   pedidos: [],
+  costos: [],
   secuenciaOrden: 1,
+  secuenciaCosto: 1,
   pedidoEnPantallaId: null,
   ultimoPedidoAnunciadoId: null,
+  pedidoSeleccionadoId: null,
+  pedidosExpandidosDomi: [],
+  pedidoPendienteEditarId: null,
   usuarioActivo: null,
   domiciliarioActivo: null,
-  subVistaDomiActual: 'reparto',
+  subVistaDomiActual: 'disponibles',
   pedidoPendienteDevolverId: null,
+  pedidoPendienteCancelarId: null,
+  valoresJornadaPendientes: null,
+  descuentoFamiliarActivo: false,
   filtroHistorialModo: 'hoy',
   filtroHistorialFecha: '',
+  busquedaHistorial: '',
+  sidebarColapsado: false,
+  mobileSidebarAbierto: false,
   vozSeleccionadaURI: '',
-  estiloVoz: 'natural',
+  velocidadVoz: 'normal',
   audioHabilitado: false,
   audioCtx: null,
   vocesDisponibles: [],
-  valoresJornadaPendientes: null,
-  firebaseReady: false,
-  suprimirSyncFirebase: false
+  firebaseReady: false
 };
 
 const dom = {};
 let db = null;
-let pedidosRef = null;
 let jornadaRef = null;
+let pedidosRef = null;
+let costosRef = null;
+
+function normalizarEstadoPedido(pedido) {
+  const base = {
+    ...pedido,
+    enCamino: Boolean(pedido.enCamino),
+    listoEnCocina: Boolean(pedido.listoEnCocina),
+    precioUnitario: Number(pedido.precioUnitario) || PRECIO_PASTEL_NORMAL,
+    descuentoFamiliar: Boolean(pedido.descuentoFamiliar)
+  };
+  if (base.estado === 'En reparto' && !base.enCamino) {
+    base.estado = 'Asignado';
+  }
+  return base;
+}
+
+function esPedidoEnRutaOAsignado(pedido) {
+  return pedido.estado === 'Asignado' || pedido.estado === 'En reparto';
+}
+
+function obtenerPrecioPastelPedido(pedido) {
+  if (pedido && Number(pedido.precioUnitario) > 0) {
+    return Number(pedido.precioUnitario);
+  }
+  if (pedido && pedido.descuentoFamiliar) {
+    return PRECIO_PASTEL_FAMILIAR;
+  }
+  return PRECIO_PASTEL_NORMAL;
+}
+
+function obtenerPrecioUnitarioActualFormulario() {
+  return state.descuentoFamiliarActivo ? PRECIO_PASTEL_FAMILIAR : PRECIO_PASTEL_NORMAL;
+}
 
 // =========================================================================
-// UTILIDADES DE FORMATO, FECHA, HISTORIAL Y DOM
+// FIREBASE REALTIME DATABASE: INICIALIZACIÓN Y SINCRONIZACIÓN EN TIEMPO REAL
+// =========================================================================
+function inicializarFirebase() {
+  try {
+    if (!firebaseConfig || !firebaseConfig.databaseURL || firebaseConfig.databaseURL.includes('TU_PROYECTO')) {
+      mostrarToast('⚠️ Configura firebase-config.js para sincronizar PC y teléfono en tiempo real.', 'warning', 5000);
+      return;
+    }
+
+    const app = initializeApp(firebaseConfig);
+    db = getDatabase(app);
+    jornadaRef = ref(db, 'jornada');
+    pedidosRef = ref(db, 'pedidos');
+    costosRef = ref(db, 'costos');
+    state.firebaseReady = true;
+
+    onValue(jornadaRef, (snap) => {
+      const data = snap.val();
+      if (!data) return;
+      if (data.inventario) state.inventario = { pollo: 0, cerdo: 0, mixto: 0, ...data.inventario };
+      if (typeof data.costoBaseReferencia === 'number') state.costoBaseReferencia = data.costoBaseReferencia;
+      if (data.basesDomiciliarios) state.basesDomiciliarios = { Mateo: 50000, Rafael: 50000, ...data.basesDomiciliarios };
+      if (typeof data.jornadaIniciada === 'boolean') state.jornadaIniciada = data.jornadaIniciada;
+      if (typeof data.avisoVentaTotalMostrado === 'boolean') state.avisoVentaTotalMostrado = data.avisoVentaTotalMostrado;
+      if (typeof data.secuenciaOrden === 'number') state.secuenciaOrden = data.secuenciaOrden;
+      if (typeof data.secuenciaCosto === 'number') state.secuenciaCosto = data.secuenciaCosto;
+
+      guardarHistorialLocalSolo();
+      actualizarBarraInventario();
+      actualizarTodasLasVistas();
+      verificarVentaTotal();
+    }, (err) => {
+      console.warn('Error escuchando jornada en Firebase:', err);
+    });
+
+    onValue(pedidosRef, (snap) => {
+      const val = snap.val();
+      const lista = val
+        ? Object.values(val).map((p) => normalizarEstadoPedido(p))
+        : [];
+      lista.sort((a, b) => (a.creadoEn || 0) - (b.creadoEn || 0));
+      state.pedidos = lista;
+
+      guardarHistorialLocalSolo();
+      actualizarBarraInventario();
+      actualizarTodasLasVistas();
+    }, (err) => {
+      console.warn('Error escuchando pedidos en Firebase:', err);
+    });
+
+    onValue(costosRef, (snap) => {
+      const val = snap.val();
+      state.costos = val ? Object.values(val) : [];
+      guardarHistorialLocalSolo();
+      actualizarBarraInventario();
+      actualizarTodasLasVistas();
+    }, (err) => {
+      console.warn('Error escuchando costos en Firebase:', err);
+    });
+  } catch (err) {
+    console.warn('Firebase no inicializado:', err);
+  }
+}
+
+function sincronizarJornadaFirebase() {
+  if (!state.firebaseReady || !jornadaRef) return;
+  update(jornadaRef, {
+    inventario: state.inventario,
+    costoBaseReferencia: state.costoBaseReferencia,
+    basesDomiciliarios: state.basesDomiciliarios,
+    jornadaIniciada: state.jornadaIniciada,
+    avisoVentaTotalMostrado: state.avisoVentaTotalMostrado,
+    secuenciaOrden: state.secuenciaOrden,
+    secuenciaCosto: state.secuenciaCosto,
+    actualizadoEn: Date.now()
+  }).catch((err) => console.warn('Error guardando jornada en Firebase:', err));
+}
+
+function guardarPedidoFirebase(pedido) {
+  if (!state.firebaseReady || !db || !pedido || !pedido.id) return;
+  set(ref(db, `pedidos/${pedido.id}`), pedido).catch((err) => {
+    console.warn('Error guardando pedido en Firebase:', err);
+  });
+}
+
+function actualizarPedidoFirebase(pedidoId, cambios) {
+  if (!state.firebaseReady || !db || !pedidoId) return;
+  update(ref(db, `pedidos/${pedidoId}`), cambios).catch((err) => {
+    console.warn('Error actualizando pedido en Firebase:', err);
+  });
+}
+
+function guardarCostoFirebase(costo) {
+  if (!state.firebaseReady || !db || !costo || !costo.id) return;
+  set(ref(db, `costos/${costo.id}`), costo).catch((err) => {
+    console.warn('Error guardando costo en Firebase:', err);
+  });
+}
+
+function eliminarCostoFirebase(costId) {
+  if (!state.firebaseReady || !db || !costId) return;
+  remove(ref(db, `costos/${costId}`)).catch((err) => {
+    console.warn('Error eliminando costo en Firebase:', err);
+  });
+}
+
+function resetearTodoFirebase() {
+  if (!state.firebaseReady || !db) return;
+  set(ref(db, 'pedidos'), null).catch(() => {});
+  set(ref(db, 'costos'), null).catch(() => {});
+  set(jornadaRef, {
+    inventario: state.inventario,
+    costoBaseReferencia: state.costoBaseReferencia,
+    basesDomiciliarios: state.basesDomiciliarios,
+    jornadaIniciada: state.jornadaIniciada,
+    avisoVentaTotalMostrado: state.avisoVentaTotalMostrado,
+    secuenciaOrden: state.secuenciaOrden,
+    secuenciaCosto: state.secuenciaCosto,
+    actualizadoEn: Date.now()
+  }).catch(() => {});
+}
+
+// =========================================================================
+// UTILIDADES DE FORMATO, RELOJ, FECHA, HISTORIAL Y DOM
 // =========================================================================
 function formatMoney(amount) {
   return `$${Math.round(Number(amount) || 0).toLocaleString('es-CO')}`;
@@ -103,18 +259,39 @@ function nonNegInt(value, fallback = 0) {
   return Number.isNaN(parsed) ? fallback : Math.max(0, parsed);
 }
 
-function escapeHtml(str) {
-  return String(str ?? '')
+function escapeHtml(text) {
+  return String(text || '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+    .replace(/"/g, '&quot;');
 }
 
 function setModalVisible(modalId, visible) {
   const el = document.getElementById(modalId);
   if (el) el.classList.toggle('hidden', !visible);
+}
+
+function pedidosValidos(lista = state.pedidos) {
+  return lista.filter((p) => p.estado !== 'Cancelado');
+}
+
+function esVistaCocinaActiva() {
+  const sec = document.getElementById('view-cocina');
+  return Boolean(sec && !sec.classList.contains('hidden'));
+}
+
+function actualizarRelojBarraSuperior() {
+  const ahora = new Date();
+  const dd = String(ahora.getDate()).padStart(2, '0');
+  const mm = String(ahora.getMonth() + 1).padStart(2, '0');
+  const yyyy = String(ahora.getFullYear());
+  const hh = String(ahora.getHours()).padStart(2, '0');
+  const min = String(ahora.getMinutes()).padStart(2, '0');
+  const seg = String(ahora.getSeconds()).padStart(2, '0');
+
+  if (dom.headerDateDisplay) dom.headerDateDisplay.textContent = `${dd}/${mm}/${yyyy}`;
+  if (dom.headerTimeDisplay) dom.headerTimeDisplay.textContent = `${hh}:${min}:${seg}`;
 }
 
 function extraerPartesFecha(fechaISO = null) {
@@ -141,23 +318,21 @@ function obtenerFechaHoyISO() {
 function establecerFechaHoyPorDefecto() {
   const hoyISO = obtenerFechaHoyISO();
   if (dom.cliFechaPedido) dom.cliFechaPedido.value = hoyISO;
+  if (dom.costFecha && !dom.costFecha.value) dom.costFecha.value = hoyISO;
   if (dom.historyFilterDate && !dom.historyFilterDate.value) {
     dom.historyFilterDate.value = hoyISO;
   }
-  if (dom.balanceDatePicker && !dom.balanceDatePicker.value) {
-    dom.balanceDatePicker.value = hoyISO;
+  if (dom.pedidosFilterDate && !dom.pedidosFilterDate.value) {
+    dom.pedidosFilterDate.value = hoyISO;
   }
   if (!state.filtroHistorialFecha) {
     state.filtroHistorialFecha = hoyISO;
   }
 }
 
-/**
- * Respaldo local por fecha: calcula el siguiente consecutivo DDMMYY-XXX
- * según los pedidos existentes de esa fecha en memoria.
- */
 function generarIdPedido(fechaISO = null) {
   const { dd, mm, yy, iso } = extraerPartesFecha(fechaISO);
+  // Respaldo local en caso de estar sin conexión a Firebase: cuenta solo pedidos de esa fecha
   const existentesFecha = state.pedidos.filter((p) => (p.fechaISO || iso) === iso);
   const maxNum = existentesFecha.reduce((max, p) => {
     const match = String(p.id || '').match(/-(\d+)$/);
@@ -168,10 +343,6 @@ function generarIdPedido(fechaISO = null) {
   return `${dd}${mm}${yy}-${num}`;
 }
 
-/**
- * Transacción atómica en Firebase Realtime Database para evitar duplicados
- * o sobrescrituras cuando varios dispositivos crean pedidos a la vez.
- */
 async function generarIdPedidoAtomico(fechaISO = null) {
   const { dd, mm, yy, iso } = extraerPartesFecha(fechaISO);
   if (!state.firebaseReady || !db) {
@@ -183,7 +354,7 @@ async function generarIdPedidoAtomico(fechaISO = null) {
       const val = Number(currentValue);
       return Number.isFinite(val) && val >= 0 ? val + 1 : 1;
     });
-    const consecutivo = Number(result.snapshot.val()) || 1;
+    const consecutivo = result.snapshot.val() || 1;
     return `${dd}${mm}${yy}-${String(consecutivo).padStart(3, '0')}`;
   } catch (err) {
     console.warn('Error en transacción de ID en Firebase, usando respaldo local:', err);
@@ -199,78 +370,18 @@ function guardarJornadaPorFechaFirebase(fechaISO, datosJornada) {
   }).catch((err) => console.warn('Error guardando jornada por fecha:', err));
 }
 
-function normalizarCostoItem(item) {
-  const categoria = item && item.categoria === 'operativo' ? 'operativo' : 'produccion';
-  const concepto = String((item && item.concepto) || '').trim() || 'Costo sin concepto';
-  const valor = nonNegInt(item && item.valor);
-  const fechaISO = (item && item.fechaISO) || obtenerFechaHoyISO();
-  return {
-    id: String((item && item.id) || `COST-${Date.now()}`),
-    categoria,
-    concepto,
-    valor,
-    fechaISO,
-    fecha: (item && item.fecha) || obtenerFechaFormateada(fechaISO)
-  };
-}
-
-function normalizarPedido(p) {
-  if (!p || !p.id) return null;
-  const pollo = nonNegInt(p.pollo);
-  const cerdo = nonNegInt(p.cerdo);
-  const mixto = nonNegInt(p.mixto);
-  const totalPasteles = nonNegInt(p.totalPasteles) || (pollo + cerdo + mixto);
-  const precioUnitario = Number(p.precioUnitario) === PRECIO_PASTEL_FAMILIAR
-    ? PRECIO_PASTEL_FAMILIAR
-    : PRECIO_PASTEL_NORMAL;
-  const domicilioValor = nonNegInt(p.domicilioValor);
-  const fechaISO = p.fechaISO || obtenerFechaHoyISO();
-  const estado = p.estado || 'Pendiente';
-  const listoEnCocina = Boolean(p.listoEnCocina);
-  const enCamino = estado === 'Entregado' ? false : Boolean(p.enCamino);
-
-  return {
-    ...p,
-    id: String(p.id),
-    fechaISO,
-    fecha: p.fecha || obtenerFechaFormateada(fechaISO),
-    cliente: String(p.cliente || ''),
-    domi: String(p.domi || ''),
-    domicilioValor,
-    precioUnitario,
-    descuentoFamiliar: Boolean(p.descuentoFamiliar) || precioUnitario === PRECIO_PASTEL_FAMILIAR,
-    pollo,
-    cerdo,
-    mixto,
-    totalPasteles,
-    direccion: String(p.direccion || ''),
-    telefono: String(p.telefono || ''),
-    estado,
-    listoEnCocina,
-    enCamino,
-    valor: nonNegInt(p.valor) || (totalPasteles * precioUnitario + domicilioValor),
-    medioPago: p.medioPago || 'Efectivo',
-    estadoCompra: p.estadoCompra || 'Debe',
-    obs: String(p.obs || ''),
-    motivoCancelacion: String(p.motivoCancelacion || ''),
-    creadoEn: Number(p.creadoEn) || 0
-  };
-}
-
-function guardarHistorialLocal() {
+function guardarHistorialLocalSolo() {
   try {
     const payload = {
       inventario: state.inventario,
       costoBaseReferencia: state.costoBaseReferencia,
-      costosDetallados: state.costosDetallados,
-      secuenciaCosto: state.secuenciaCosto,
       basesDomiciliarios: state.basesDomiciliarios,
       jornadaIniciada: state.jornadaIniciada,
       avisoVentaTotalMostrado: state.avisoVentaTotalMostrado,
       pedidos: state.pedidos,
+      costos: state.costos,
       secuenciaOrden: state.secuenciaOrden,
-      vozSeleccionadaURI: state.vozSeleccionadaURI,
-      estiloVoz: state.estiloVoz
+      secuenciaCosto: state.secuenciaCosto
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
   } catch (err) {
@@ -278,142 +389,42 @@ function guardarHistorialLocal() {
   }
 }
 
+function guardarHistorialLocal() {
+  guardarHistorialLocalSolo();
+  sincronizarJornadaFirebase();
+}
+
 function cargarHistorialLocal() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return;
-    const saved = JSON.parse(raw);
-    if (saved.inventario) state.inventario = { ...state.inventario, ...saved.inventario };
-    if (typeof saved.costoBaseReferencia === 'number') state.costoBaseReferencia = saved.costoBaseReferencia;
-    if (Array.isArray(saved.costosDetallados)) {
-      state.costosDetallados = saved.costosDetallados.map(normalizarCostoItem);
+    if (raw) {
+      const saved = JSON.parse(raw);
+      if (saved.inventario) state.inventario = { ...state.inventario, ...saved.inventario };
+      if (typeof saved.costoBaseReferencia === 'number') state.costoBaseReferencia = saved.costoBaseReferencia;
+      if (saved.basesDomiciliarios) state.basesDomiciliarios = { ...state.basesDomiciliarios, ...saved.basesDomiciliarios };
+      if (typeof saved.jornadaIniciada === 'boolean') state.jornadaIniciada = saved.jornadaIniciada;
+      if (typeof saved.avisoVentaTotalMostrado === 'boolean') state.avisoVentaTotalMostrado = saved.avisoVentaTotalMostrado;
+      if (Array.isArray(saved.pedidos)) {
+        state.pedidos = saved.pedidos.map((p) => normalizarEstadoPedido(p));
+      }
+      if (Array.isArray(saved.costos)) state.costos = saved.costos;
+      if (typeof saved.secuenciaOrden === 'number') state.secuenciaOrden = saved.secuenciaOrden;
+      if (typeof saved.secuenciaCosto === 'number') state.secuenciaCosto = saved.secuenciaCosto;
     }
-    if (typeof saved.secuenciaCosto === 'number') state.secuenciaCosto = saved.secuenciaCosto;
-    if (saved.basesDomiciliarios) state.basesDomiciliarios = { ...state.basesDomiciliarios, ...saved.basesDomiciliarios };
-    if (typeof saved.jornadaIniciada === 'boolean') state.jornadaIniciada = saved.jornadaIniciada;
-    if (typeof saved.avisoVentaTotalMostrado === 'boolean') state.avisoVentaTotalMostrado = saved.avisoVentaTotalMostrado;
-    if (Array.isArray(saved.pedidos)) {
-      state.pedidos = saved.pedidos.map(normalizarPedido).filter(Boolean);
+    state.vozSeleccionadaURI = localStorage.getItem(VOICE_PREF_KEY) || '';
+    const velGuardada = localStorage.getItem(VOICE_SPEED_KEY);
+    if (velGuardada && VELOCIDADES_VOZ[velGuardada]) {
+      state.velocidadVoz = velGuardada;
     }
-    if (typeof saved.secuenciaOrden === 'number') state.secuenciaOrden = saved.secuenciaOrden;
-    if (typeof saved.vozSeleccionadaURI === 'string') state.vozSeleccionadaURI = saved.vozSeleccionadaURI;
-    if (typeof saved.estiloVoz === 'string') state.estiloVoz = saved.estiloVoz;
+    state.sidebarColapsado = localStorage.getItem(SIDEBAR_PREF_KEY) === '1';
   } catch (err) {
     console.warn('No se pudo leer historial local:', err);
   }
 }
 
-function inicializarFirebase() {
-  try {
-    const app = initializeApp(firebaseConfig);
-    db = getDatabase(app);
-    pedidosRef = ref(db, 'pedidos');
-    jornadaRef = ref(db, 'jornadaActual');
-    state.firebaseReady = true;
-
-    onValue(jornadaRef, (snapshot) => {
-      const data = snapshot.val();
-      if (!data) return;
-
-      state.suprimirSyncFirebase = true;
-      if (data.inventario) {
-        state.inventario = {
-          pollo: nonNegInt(data.inventario.pollo),
-          cerdo: nonNegInt(data.inventario.cerdo),
-          mixto: nonNegInt(data.inventario.mixto)
-        };
-      }
-      if (typeof data.costoBaseReferencia === 'number') {
-        state.costoBaseReferencia = nonNegInt(data.costoBaseReferencia);
-      }
-      if (Array.isArray(data.costosDetallados)) {
-        state.costosDetallados = data.costosDetallados.map(normalizarCostoItem);
-      } else if (data.costosDetallados && typeof data.costosDetallados === 'object') {
-        state.costosDetallados = Object.values(data.costosDetallados).map(normalizarCostoItem);
-      }
-      if (typeof data.secuenciaCosto === 'number') {
-        state.secuenciaCosto = data.secuenciaCosto;
-      }
-      if (data.basesDomiciliarios) {
-        state.basesDomiciliarios = {
-          Mateo: nonNegInt(data.basesDomiciliarios.Mateo),
-          Rafael: nonNegInt(data.basesDomiciliarios.Rafael)
-        };
-      }
-      if (typeof data.jornadaIniciada === 'boolean') {
-        state.jornadaIniciada = data.jornadaIniciada;
-      }
-      if (typeof data.avisoVentaTotalMostrado === 'boolean') {
-        state.avisoVentaTotalMostrado = data.avisoVentaTotalMostrado;
-      }
-      if (typeof data.secuenciaOrden === 'number') {
-        state.secuenciaOrden = Math.max(state.secuenciaOrden, data.secuenciaOrden);
-      }
-      guardarHistorialLocal();
-      actualizarBarraInventario();
-      actualizarTodasLasVistas();
-      state.suprimirSyncFirebase = false;
-    });
-
-    onValue(pedidosRef, (snapshot) => {
-      const data = snapshot.val();
-      const lista = data
-        ? Object.values(data).map(normalizarPedido).filter(Boolean)
-        : [];
-      lista.sort((a, b) => (a.creadoEn || 0) - (b.creadoEn || 0));
-      state.pedidos = lista;
-      guardarHistorialLocal();
-      actualizarTodasLasVistas();
-      verificarVentaTotal();
-    });
-  } catch (err) {
-    console.warn('Firebase no disponible, operando en modo local:', err);
-    state.firebaseReady = false;
-  }
-}
-
-function sincronizarJornadaFirebase() {
-  if (!state.firebaseReady || !jornadaRef || state.suprimirSyncFirebase) return;
-  update(jornadaRef, {
-    inventario: state.inventario,
-    costoBaseReferencia: state.costoBaseReferencia,
-    costosDetallados: state.costosDetallados,
-    secuenciaCosto: state.secuenciaCosto,
-    basesDomiciliarios: state.basesDomiciliarios,
-    jornadaIniciada: state.jornadaIniciada,
-    avisoVentaTotalMostrado: state.avisoVentaTotalMostrado,
-    secuenciaOrden: state.secuenciaOrden,
-    actualizadoEn: Date.now()
-  }).catch((err) => console.warn('Error sincronizando jornada:', err));
-}
-
-function guardarPedidoFirebase(pedido) {
-  if (!state.firebaseReady || !db || !pedido || !pedido.id) return;
-  set(ref(db, `pedidos/${pedido.id}`), pedido)
-    .catch((err) => console.warn('Error guardando pedido en Firebase:', err));
-}
-
-function actualizarPedidoFirebase(pedidoId, cambios) {
-  if (!state.firebaseReady || !db || !pedidoId) return;
-  update(ref(db, `pedidos/${pedidoId}`), cambios)
-    .catch((err) => console.warn('Error actualizando pedido en Firebase:', err));
-}
-
-function eliminarPedidoFirebase(pedidoId) {
-  if (!state.firebaseReady || !db || !pedidoId) return;
-  remove(ref(db, `pedidos/${pedidoId}`))
-    .catch((err) => console.warn('Error eliminando pedido en Firebase:', err));
-}
-
-function obtenerPedidosActivos(lista = state.pedidos) {
-  return lista.filter((p) => p.estado !== 'Cancelado');
-}
-
 function obtenerPedidosFiltrados() {
   const hoyISO = obtenerFechaHoyISO();
-  if (state.filtroHistorialModo === 'todo') {
-    return state.pedidos;
-  }
+  if (state.filtroHistorialModo === 'todo') return state.pedidos;
   if (state.filtroHistorialModo === 'fecha') {
     const objetivo = state.filtroHistorialFecha || hoyISO;
     return state.pedidos.filter((p) => (p.fechaISO || hoyISO) === objetivo);
@@ -421,62 +432,129 @@ function obtenerPedidosFiltrados() {
   return state.pedidos.filter((p) => (p.fechaISO || hoyISO) === hoyISO);
 }
 
-function esPedidoEnRutaOAsignado(p) {
-  return p.estado === 'En reparto' || (p.estado === 'Pendiente' && Boolean(p.domi));
+function obtenerCostosFiltrados() {
+  const hoyISO = obtenerFechaHoyISO();
+  if (state.filtroHistorialModo === 'todo') return state.costos;
+  if (state.filtroHistorialModo === 'fecha') {
+    const objetivo = state.filtroHistorialFecha || hoyISO;
+    return state.costos.filter((c) => (c.fechaISO || hoyISO) === objetivo);
+  }
+  return state.costos.filter((c) => (c.fechaISO || hoyISO) === hoyISO);
 }
 
-function configurarLogosRepositorio() {
-  const imgs = [
-    { img: document.getElementById('loginLogoImg'), fallback: document.getElementById('loginLogoFallback') },
-    { img: document.getElementById('headerLogoImg'), fallback: null }
-  ];
+function obtenerCostoTotalOperativo(listaCostos = obtenerCostosFiltrados()) {
+  const costosDetallados = listaCostos.reduce((acc, c) => acc + nonNegInt(c.valor), 0);
+  return nonNegInt(state.costoBaseReferencia) + costosDetallados;
+}
 
-  imgs.forEach(({ img, fallback }) => {
-    if (!img) return;
-    const onFail = () => {
-      img.classList.add('hidden');
-      if (fallback) fallback.classList.remove('hidden');
-    };
-    img.addEventListener('error', onFail);
-    img.addEventListener('load', () => {
-      img.classList.remove('hidden');
-      if (fallback) fallback.classList.add('hidden');
-    });
-    if (img.complete && img.naturalWidth === 0) onFail();
-  });
+function sincronizarControlesFiltroJornada() {
+  if (dom.historyFilterMode && dom.historyFilterMode.value !== state.filtroHistorialModo) {
+    dom.historyFilterMode.value = state.filtroHistorialModo;
+  }
+  if (dom.pedidosFilterMode && dom.pedidosFilterMode.value !== state.filtroHistorialModo) {
+    dom.pedidosFilterMode.value = state.filtroHistorialModo;
+  }
+  const fechaActual = state.filtroHistorialFecha || obtenerFechaHoyISO();
+  if (dom.historyFilterDate) {
+    dom.historyFilterDate.value = fechaActual;
+    dom.historyFilterDate.classList.toggle('hidden', state.filtroHistorialModo !== 'fecha');
+  }
+  if (dom.pedidosFilterDate) {
+    dom.pedidosFilterDate.value = fechaActual;
+    dom.pedidosFilterDate.classList.toggle('hidden', state.filtroHistorialModo !== 'fecha');
+  }
 }
 
 function cacheDomElements() {
   const ids = [
-    'toastContainer', 'roleSelectModal', 'loginForm', 'loginUser', 'loginPass',
-    'confirmLogoutRoleModal', 'confirmCurrentRoleLabel', 'soldOutModal', 'soldOutSummary',
-    'btnSoldOutBanner', 'confirmDriverModal', 'confirmCurrentDriver', 'confirmReturnQueueModal',
-    'confirmReturnOrderId', 'cancelOrderModal', 'cancelOrderIdLabel', 'cancelOrderReasonInput',
-    'invModal', 'modalTitle', 'modalSubtitle', 'initPollo', 'initCerdo',
-    'initMixto', 'initCostoBase', 'initBaseMateo', 'initBaseRafael',
-    'confirmUpdateJornadaModal', 'confirmJornadaSummary',
-    'pillPollo', 'pillCerdo', 'pillMixto', 'stockPollo', 'stockCerdo', 'stockMixto',
-    'pillEquilibrio', 'iconEquilibrio', 'textoEquilibrio', 'btnAdminAjustar', 'mainNav',
-    'countCola', 'countListos', 'countReparto', 'countEntregados', 'voiceSelector',
-    'kitchenStage', 'formTotalDisplay', 'orderForm', 'btnSubmitOrder',
+    'toastContainer', 'sidebarBackdrop', 'appSidebar', 'sidebarToggleImg', 'btnToggleSidebar',
+    'btnSimularPedidoSidebar',
+    'headerDateDisplay', 'headerTimeDisplay',
+    'voiceSelect', 'voiceSpeedSelect', 'ticketPrintArea',
+    'roleSelectModal', 'loginForm', 'loginUser', 'loginPass',
+    'confirmLogoutRoleModal', 'confirmCurrentRoleLabel',
+    'confirmResetSystemModal',
+    'confirmUpdateJornadaModal', 'confirmUpdateJornadaText',
+    'cancelOrderModal', 'cancelOrderIdLabel', 'cancelOrderClientLabel', 'cancelOrderReason',
+    'editOrderModal', 'editOrderForm', 'editOrderIdLabel', 'editCliNombre', 'editCliTel',
+    'editCliDir', 'editCantPollo', 'editCantCerdo', 'editCantMixto', 'editValorDomi',
+    'editMedioPago', 'editEstadoCompra', 'editCliObs',
+    'soldOutModal', 'soldOutSummary', 'btnSoldOutBanner',
+    'confirmDriverModal', 'confirmCurrentDriver', 'confirmReturnQueueModal',
+    'confirmReturnOrderId', 'modalTitle', 'modalSubtitle', 'initPollo', 'initCerdo',
+    'initMixto', 'initCostoProduccion', 'initBaseMateo', 'initBaseRafael', 'pillPollo', 'pillCerdo',
+    'pillMixto', 'stockPollo', 'stockCerdo', 'stockMixto', 'pillEquilibrio', 'iconEquilibrio',
+    'textoEquilibrio', 'btnAdminAjustar', 'btnAdminReiniciar', 'mainNav',
+    'countCola', 'countListos', 'countReparto', 'countEntregados', 'kitchenStage',
+    'orderPricingInfo', 'btnDescuentoFamiliar', 'labelDescuentoFamiliar',
+    'formTotalDisplay', 'orderForm', 'btnSubmitOrder',
     'cliFechaPedido', 'cliNombre', 'cliTel', 'cliDir', 'cantPollo', 'cantCerdo', 'cantMixto',
-    'descuentoFamiliarCheck', 'valorDomicilio', 'cliPago', 'cliEstadoCompra', 'cliObs',
+    'valorDomicilio', 'cliPago', 'cliEstadoCompra', 'cliObs',
+    'selectedOrderCard', 'pedidosFilterMode', 'pedidosFilterDate',
+    'historyFilterMode', 'historyFilterDate', 'sheetsSearchInput', 'sheetsTableBody',
+    'costForm', 'costFecha', 'costCategoria', 'costItem', 'costValor', 'costDescripcion',
+    'costosTotalDisplay', 'costsTableBody',
+    'balScopeSubtitle', 'balVentasPasteles', 'balDetallePasteles',
+    'balCostoProduccion', 'balPuntoEquilibrioInfo', 'balCardUtilidad', 'balUtilidadNeta',
+    'balEstadoUtilidad', 'balTotalGeneral', 'balTotalDomicilios', 'estadoResultadosBody',
+    'balTotalEfectivo', 'balTotalTransferencia', 'balTotalDebe', 'balDriversGrid',
     'driverLogin', 'driverPanel', 'driverNameTitle', 'badgeMateo', 'badgeRafael',
     'tabDomiReparto', 'tabDomiDisponibles', 'countMisRepartos', 'countDisponiblesReparto',
-    'driverSubViewReparto', 'driverActiveOrdersList', 'driverSubViewDisponibles',
-    'driverAvailableOrdersList', 'historyFilterMode', 'historyFilterDate', 'sheetsTableBody',
-    'balanceDatePicker', 'balScopeSubtitle', 'balVentasPasteles', 'balDetallePasteles',
-    'balCostoProduccion', 'balPuntoEquilibrioInfo', 'balCardUtilidad', 'balUtilidadNeta',
-    'balEstadoUtilidad', 'balTotalGeneral', 'balTotalDomicilios', 'pgIngresosPasteles',
-    'pgIngresosDomis', 'pgCostoProd', 'pgUtilidadBruta', 'pgGastosOp', 'pgUtilidadNeta',
-    'balTotalEfectivo', 'balTotalTransferencia', 'balTotalDebe', 'balDriversGrid',
-    'costForm', 'costCategoria', 'costConcepto', 'costValor', 'costosListaBody',
-    'totalCostosProduccionDet', 'totalGastosOperativosDet', 'totalCostosConsolidadoDet'
+    'driverSubViewReparto', 'driverEnRepartoSection', 'driverAsignadosSection',
+    'driverSubViewDisponibles', 'driverAvailableOrdersList', 'driverCashSummaryCard'
   ];
 
   ids.forEach((id) => {
     dom[id] = document.getElementById(id);
   });
+}
+
+// =========================================================================
+// MENÚ LATERAL FIJO + LOGO SEGÚN ESTADO EXPANDIDO / CONTRAÍDO
+// =========================================================================
+function sincronizarImagenToggleSidebar() {
+  if (!dom.sidebarToggleImg) return;
+  const esEscritorioColapsado = window.innerWidth >= 1024 && state.sidebarColapsado;
+  const imgExpandida = dom.sidebarToggleImg.getAttribute('data-img-expanded') || 'images/Logocande2.webp';
+  const imgContraida = dom.sidebarToggleImg.getAttribute('data-img-collapsed') || 'images/Logocande3.webp';
+  const rutaObjetivo = esEscritorioColapsado ? imgContraida : imgExpandida;
+
+  if (dom.sidebarToggleImg.getAttribute('src') !== rutaObjetivo) {
+    dom.sidebarToggleImg.setAttribute('src', rutaObjetivo);
+  }
+}
+
+function aplicarEstadoSidebar() {
+  const shell = document.querySelector('.app-shell');
+  if (!shell) return;
+
+  shell.classList.toggle('is-sidebar-collapsed', state.sidebarColapsado);
+  shell.classList.toggle('is-mobile-sidebar-open', state.mobileSidebarAbierto);
+  if (dom.sidebarBackdrop) {
+    dom.sidebarBackdrop.classList.toggle('hidden', !state.mobileSidebarAbierto);
+  }
+  sincronizarImagenToggleSidebar();
+}
+
+function alternarSidebar() {
+  if (window.innerWidth < 1024) {
+    state.mobileSidebarAbierto = !state.mobileSidebarAbierto;
+  } else {
+    state.sidebarColapsado = !state.sidebarColapsado;
+    try {
+      localStorage.setItem(SIDEBAR_PREF_KEY, state.sidebarColapsado ? '1' : '0');
+    } catch (err) {
+      console.warn('No se pudo guardar estado del menú lateral:', err);
+    }
+  }
+  aplicarEstadoSidebar();
+}
+
+function cerrarSidebarMovil() {
+  if (state.mobileSidebarAbierto) {
+    state.mobileSidebarAbierto = false;
+    aplicarEstadoSidebar();
+  }
 }
 
 // =========================================================================
@@ -497,30 +575,75 @@ function mostrarToast(mensaje, tipo = 'info', duracion = 3500) {
 }
 
 // =========================================================================
-// MOTOR DE AUDIO Y SÍNTESIS DE VOZ
+// MOTOR DE AUDIO (MP3 PRIMERO, LUEGO VOZ) Y SÍNTESIS DE VOZ
 // =========================================================================
-function cargarVoces() {
-  if (!('speechSynthesis' in window)) return;
-  state.vocesDisponibles = window.speechSynthesis.getVoices() || [];
+function obtenerVocesEspanol() {
+  return state.vocesDisponibles.filter((v) => v.lang && v.lang.toLowerCase().startsWith('es'));
+}
 
-  if (dom.voiceSelector) {
-    const previa = state.vozSeleccionadaURI || dom.voiceSelector.value;
-    const ordenadas = [...state.vocesDisponibles].sort((a, b) => {
-      const aEs = a.lang && a.lang.toLowerCase().startsWith('es') ? -1 : 1;
-      const bEs = b.lang && b.lang.toLowerCase().startsWith('es') ? -1 : 1;
-      if (aEs !== bEs) return aEs - bEs;
-      return (a.name || '').localeCompare(b.name || '');
-    });
-
-    dom.voiceSelector.innerHTML = '<option value="">🔊 Voz automática en español</option>';
-    ordenadas.forEach((voz) => {
-      const opt = document.createElement('option');
-      opt.value = voz.voiceURI || voz.name;
-      opt.textContent = `${voz.name} (${voz.lang})`;
-      dom.voiceSelector.appendChild(opt);
-    });
-    if (previa) dom.voiceSelector.value = previa;
+function obtenerVozElegida() {
+  const vocesEs = obtenerVocesEspanol();
+  if (!vocesEs.length) return null;
+  if (state.vozSeleccionadaURI) {
+    const exacta = vocesEs.find((v) => v.voiceURI === state.vozSeleccionadaURI || v.name === state.vozSeleccionadaURI);
+    if (exacta) return exacta;
   }
+  return vocesEs[0];
+}
+
+function poblarSelectorVoces() {
+  if (!dom.voiceSelect) return;
+  const vocesEs = obtenerVocesEspanol().sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  const opciones = ['<option value="">Español (Automática)</option>'];
+
+  vocesEs.forEach((voz) => {
+    const etiqueta = `${voz.name} (${voz.lang})`;
+    const valor = voz.voiceURI || voz.name;
+    const seleccionada = valor === state.vozSeleccionadaURI ? 'selected' : '';
+    opciones.push(`<option value="${valor.replace(/"/g, '&quot;')}" ${seleccionada}>${escapeHtml(etiqueta)}</option>`);
+  });
+
+  dom.voiceSelect.innerHTML = opciones.join('');
+  if (dom.voiceSpeedSelect) dom.voiceSpeedSelect.value = state.velocidadVoz;
+}
+
+function cargarVoces() {
+  if ('speechSynthesis' in window) {
+    state.vocesDisponibles = window.speechSynthesis.getVoices();
+    poblarSelectorVoces();
+  }
+}
+
+function cambiarVozSeleccionada(valorURI) {
+  state.vozSeleccionadaURI = valorURI || '';
+  try {
+    localStorage.setItem(VOICE_PREF_KEY, state.vozSeleccionadaURI);
+  } catch (err) {
+    console.warn('No se pudo guardar la voz seleccionada:', err);
+  }
+  desbloquearAudio();
+  const voz = obtenerVozElegida();
+  mostrarToast(`🔊 Voz en español: ${voz ? voz.name : 'Español (Automática)'}`, 'success', 2500);
+  hablar('Voz en español configurada.');
+}
+
+function cambiarVelocidadVoz(nivel) {
+  if (!VELOCIDADES_VOZ[nivel]) return;
+  state.velocidadVoz = nivel;
+  try {
+    localStorage.setItem(VOICE_SPEED_KEY, state.velocidadVoz);
+  } catch (err) {
+    console.warn('No se pudo guardar velocidad de voz:', err);
+  }
+  desbloquearAudio();
+  mostrarToast(`⚡ Velocidad de voz: ${VELOCIDADES_VOZ[nivel].label}`, 'info', 2200);
+}
+
+function probarVozActual() {
+  desbloquearAudio();
+  const voz = obtenerVozElegida();
+  const vel = VELOCIDADES_VOZ[state.velocidadVoz] || VELOCIDADES_VOZ.normal;
+  hablar(voz ? `Probando voz ${voz.name} a velocidad ${vel.label}.` : `Probando voz en español a velocidad ${vel.label}.`);
 }
 
 function desbloquearAudio() {
@@ -537,6 +660,7 @@ function desbloquearAudio() {
 }
 
 function reproducirNota(frecuencia, inicio, duracion, volumen = 0.35) {
+  if (!state.audioCtx) return;
   const osc = state.audioCtx.createOscillator();
   const gain = state.audioCtx.createGain();
   osc.type = 'sine';
@@ -562,90 +686,108 @@ function tocarTimbre() {
   }
 }
 
-function reproducirCampanaDeBox() {
-  return new Promise((resolve) => {
-    if (!state.audioHabilitado) {
-      resolve();
-      return;
-    }
-    const formatos = ['mp3', 'wav', 'ogg'];
-    let resuelto = false;
-
-    const finalizar = () => {
-      if (resuelto) return;
-      resuelto = true;
-      resolve();
-    };
-
-    const intentar = (idx) => {
-      if (idx >= formatos.length) {
-        tocarTimbre();
-        setTimeout(finalizar, 700);
-        return;
-      }
-      const audio = new Audio(`campana-de-box.${formatos[idx]}`);
-      audio.volume = 0.9;
-      audio.onended = finalizar;
-      audio.onerror = () => intentar(idx + 1);
-      audio.play().catch(() => intentar(idx + 1));
-    };
-
-    intentar(0);
-  });
-}
-
 function hablar(texto, onDone = null) {
   if (!state.audioHabilitado || !('speechSynthesis' in window)) {
     if (typeof onDone === 'function') onDone();
     return;
   }
+
+  let terminado = false;
+  const finalizar = () => {
+    if (terminado) return;
+    terminado = true;
+    if (typeof onDone === 'function') onDone();
+  };
+
   try {
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(texto);
     if (state.vocesDisponibles.length === 0) {
       state.vocesDisponibles = window.speechSynthesis.getVoices();
     }
-
-    const uri = dom.voiceSelector ? dom.voiceSelector.value : state.vozSeleccionadaURI;
-    let voz = null;
-    if (uri) {
-      voz = state.vocesDisponibles.find((v) => v.voiceURI === uri || v.name === uri);
+    const vozElegida = obtenerVozElegida();
+    if (vozElegida) {
+      utterance.voice = vozElegida;
+      utterance.lang = vozElegida.lang;
+    } else {
+      utterance.lang = 'es-CO';
     }
-    if (!voz) {
-      voz = state.vocesDisponibles.find((v) => v.lang && v.lang.toLowerCase().startsWith('es'));
-    }
-    if (voz) utterance.voice = voz;
 
-    const cfg = ESTILOS_VOZ[state.estiloVoz] || ESTILOS_VOZ.natural;
-    utterance.lang = (voz && voz.lang) || 'es-CO';
-    utterance.rate = cfg.rate;
-    utterance.pitch = cfg.pitch;
+    const vel = VELOCIDADES_VOZ[state.velocidadVoz] || VELOCIDADES_VOZ.normal;
+    utterance.rate = vel.rate;
+    utterance.pitch = 1.0;
     utterance.volume = 1.0;
 
-    if (typeof onDone === 'function') {
-      let terminado = false;
-      const finish = () => {
-        if (terminado) return;
-        terminado = true;
-        onDone();
-      };
-      utterance.onend = finish;
-      utterance.onerror = finish;
-      setTimeout(finish, 6500);
-    }
+    const estimacionMs = Math.max(3500, ((texto.length * 95) / vel.rate) + 1200);
+    const respaldoTimer = setTimeout(finalizar, estimacionMs);
+
+    utterance.onend = () => {
+      clearTimeout(respaldoTimer);
+      setTimeout(finalizar, 140);
+    };
+    utterance.onerror = () => {
+      clearTimeout(respaldoTimer);
+      finalizar();
+    };
 
     window.speechSynthesis.speak(utterance);
   } catch (e) {
     console.warn('Error en síntesis de voz:', e);
+    finalizar();
+  }
+}
+
+function reproducirMp3YContinuar(onDone) {
+  let completado = false;
+  const continuar = () => {
+    if (completado) return;
+    completado = true;
     if (typeof onDone === 'function') onDone();
+  };
+
+  if (!state.audioHabilitado) {
+    continuar();
+    return;
+  }
+
+  try {
+    const audio = new Audio(RUTA_CAMPANA);
+    const timeoutId = setTimeout(() => {
+      tocarTimbre();
+      setTimeout(continuar, 550);
+    }, 6000);
+
+    audio.addEventListener('ended', () => {
+      clearTimeout(timeoutId);
+      continuar();
+    });
+
+    audio.addEventListener('error', () => {
+      clearTimeout(timeoutId);
+      tocarTimbre();
+      setTimeout(continuar, 750);
+    });
+
+    const promesa = audio.play();
+    if (promesa && typeof promesa.catch === 'function') {
+      promesa.catch(() => {
+        clearTimeout(timeoutId);
+        tocarTimbre();
+        setTimeout(continuar, 750);
+      });
+    }
+  } catch (err) {
+    console.warn('Error reproduciendo mp3:', err);
+    tocarTimbre();
+    setTimeout(continuar, 750);
   }
 }
 
 function reproducirAperturaJornada() {
-  desbloquearAudio();
-  hablar('Encomienda tus obras al Señor, y tus propósitos se afianzarán.', async () => {
-    await reproducirCampanaDeBox();
-    hablar('Iniciamos la jornada de hoy.');
+  hablar('Encomienda tus obras al Señor, y tus propósitos se afianzarán.', () => {
+    reproducirMp3YContinuar(() => {
+      hablar('Iniciamos la jornada de hoy.');
+    });
   });
 }
 
@@ -654,37 +796,176 @@ function construirTextoAnuncioPedido(pedido) {
   if (pedido.pollo > 0) items.push(`${pedido.pollo} ${pedido.pollo === 1 ? 'pastel de pollo' : 'pasteles de pollo'}`);
   if (pedido.cerdo > 0) items.push(`${pedido.cerdo} ${pedido.cerdo === 1 ? 'pastel de cerdo' : 'pasteles de cerdo'}`);
   if (pedido.mixto > 0) items.push(`${pedido.mixto} ${pedido.mixto === 1 ? 'pastel mixto' : 'pasteles mixtos'}`);
-
-  let texto = `Atención cocina. ${items.join(', ')} para ${pedido.cliente}.`;
-  if (pedido.descuentoFamiliar) {
-    texto += ' Precio familiar.';
-  }
-  if (pedido.obs && pedido.obs.trim() !== '') {
-    texto += ` Observación: ${pedido.obs}.`;
-  }
-  return texto;
+  return `Atención cocina. Pedido para ${pedido.cliente}. Lleva: ${items.join(', ')}.`;
 }
 
-function anunciarPedidoEnVozAlta(pedido, onDone = null) {
-  tocarTimbre();
+function anunciarPedidoEnVozAlta(pedido, alTerminar = null) {
+  if (!esVistaCocinaActiva()) {
+    if (typeof alTerminar === 'function') alTerminar();
+    return;
+  }
   const texto = construirTextoAnuncioPedido(pedido);
-  setTimeout(() => hablar(texto, onDone), 450);
+  reproducirMp3YContinuar(() => {
+    if (!esVistaCocinaActiva()) {
+      if (typeof alTerminar === 'function') alTerminar();
+      return;
+    }
+    hablar(texto, alTerminar);
+  });
 }
 
 function repetirVozActual() {
-  desbloquearAudio();
+  if (!esVistaCocinaActiva()) return;
   const actual = state.pedidos.find((p) => p.id === state.pedidoEnPantallaId);
   if (actual) anunciarPedidoEnVozAlta(actual);
 }
 
-function esVistaCocinaActiva() {
-  const el = document.getElementById('view-cocina');
-  return Boolean(el && !el.classList.contains('hidden'));
+// =========================================================================
+// IMPRESIÓN DE TICKET DE COMANDA Y REPORTE DE CIERRE DE BALANCE
+// =========================================================================
+function prepararEImprimirTicket(pedido) {
+  if (!pedido || !dom.ticketPrintArea) return;
+
+  const lineasPedido = [];
+  if (pedido.pollo > 0) lineasPedido.push(`${pedido.pollo}  Pollo`);
+  if (pedido.cerdo > 0) lineasPedido.push(`${pedido.cerdo}  Cerdo`);
+  if (pedido.mixto > 0) lineasPedido.push(`${pedido.mixto}  Mixto`);
+
+  const subtotalPasteles = (pedido.totalPasteles || 0) * obtenerPrecioPastelPedido(pedido);
+  const valorDomicilioTicket = pedido.domicilioValor || 0;
+
+  dom.ticketPrintArea.innerHTML = `
+    <div class="ticket-card">
+      <img src="images/Logocande1.webp" alt="Logo Candelaria" class="ticket-logo ticket-logo--print-black" />
+      <div class="ticket-divider"></div>
+
+      <div>
+        <div class="ticket-label">NOMBRE</div>
+        <div class="ticket-value-main">${escapeHtml(pedido.cliente)}</div>
+      </div>
+
+      <div class="ticket-divider"></div>
+
+      <div style="text-align: left !important;">
+        <div class="ticket-label">DIRECCIÓN</div>
+        <div class="ticket-value-dir">${escapeHtml(pedido.direccion)}</div>
+      </div>
+
+      <div class="ticket-divider"></div>
+
+      <div class="ticket-two-cols">
+        <div class="ticket-col ticket-col--left">
+          <div style="text-align: left;" class="ticket-label">PEDIDO</div>
+         <div class="ticket-items-list">${lineasPedido.map((l) => `<div style="word-spacing: 14px;">${escapeHtml(l)}</div>`).join('')}</div>
+        </div>
+        <div class="ticket-col">
+          <div class="ticket-breakdown">
+            <div class="ticket-breakdown-line">
+              <span>Subtotal:</span>
+              <span>${formatMoney(subtotalPasteles).replace('$', '').trim()}</span>
+            </div>
+            <div class="ticket-breakdown-line">
+              <span>+Domicilio:</span>
+              <span>${formatMoney(valorDomicilioTicket).replace('$', '').trim()}</span>
+            </div>
+            <div class="ticket-breakdown-line ticket-breakdown-line--total">
+              <div class="ticket-label">TOTAL</div>
+              <div class="ticket-total-amount">${formatMoney(pedido.valor).replace('$', '').trim()}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ticket-divider"></div>
+      <div class="ticket-thanks">¡Gracias por preferirnos!</div>
+    </div>
+  `;
+
+  window.print();
+}
+
+function imprimirTicketPedido(id) {
+  const pedido = state.pedidos.find((p) => p.id === id);
+  if (!pedido) return;
+  prepararEImprimirTicket(pedido);
+}
+
+function cerrarCuadreEImprimirBalance() {
+  const listaActiva = obtenerPedidosFiltrados();
+  const m = calcularMetricasBalance(listaActiva);
+  const fechaTexto = obtenerFechaFormateada(
+    state.filtroHistorialModo === 'fecha' ? state.filtroHistorialFecha : obtenerFechaHoyISO()
+  );
+
+  const filasCuadreHtml = m.cuadresDomi.map((d) => `
+    <div class="balance-print-row">
+      <span><strong>${escapeHtml(d.nombre)}</strong> (Base ${formatMoney(d.baseInicial)} + Efectivo ${formatMoney(d.efectivoCobrado)} | Transf. ${formatMoney(d.transferenciaCobrada)})</span>
+      <span><strong>Entrega Caja: ${formatMoney(d.totalEfectivoEntregar)}</strong></span>
+    </div>
+  `).join('');
+
+  dom.ticketPrintArea.innerHTML = `
+    <div class="balance-print-card">
+      <div style="text-align:center; margin-bottom:12px;">
+        <img src="images/Logocande1.webp" alt="Logo Candelaria" class="ticket-logo ticket-logo--print-black" />
+        <div style="font-size:18px; font-weight:900;">CANDELARIA SABOR Y SAZÓN</div>
+        <div style="font-size:12px; font-weight:700;">CIERRE DE CUADRE DE CAJA Y ESTADO DE RESULTADOS • ${escapeHtml(fechaTexto)}</div>
+      </div>
+
+      <div style="font-size:13px; font-weight:900; margin-top:10px; border-bottom:2px solid #000; padding-bottom:4px;">ESTADO DE RESULTADOS</div>
+      <div class="balance-print-row">
+        <span>Ventas (Efectivo / Transferencias Pagadas)</span>
+        <span>${formatMoney(m.ventasCobradasSinDomi)}</span>
+      </div>
+      <div class="balance-print-row">
+        <span>(+) Domicilios (Pagados)</span>
+        <span>+ ${formatMoney(m.domiciliosCobrados)}</span>
+      </div>
+      <div class="balance-print-row">
+        <span>(-) Costos de Producción y Operación</span>
+        <span>- ${formatMoney(m.costoTotal)}</span>
+      </div>
+      <div class="balance-print-row balance-print-row--total">
+        <span>(=) UTILIDAD NETA (EFECTIVO + TRANSFERENCIAS)</span>
+        <span>${m.utilidadNetaCobrada < 0 ? '-' : ''}${formatMoney(Math.abs(m.utilidadNetaCobrada))}</span>
+      </div>
+      <div class="balance-print-row">
+        <span>Pendiente por Cobrar (Debe — ${m.pastelesDebe} pasteles)</span>
+        <span>${formatMoney(m.totalDebe)}</span>
+      </div>
+      <div class="balance-print-row">
+        <span>Utilidad Neta Proyectada (Contando Todo / Inc. Debe)</span>
+        <span><strong>${m.utilidadNetaTotal < 0 ? '-' : ''}${formatMoney(Math.abs(m.utilidadNetaTotal))}</strong></span>
+      </div>
+
+      <div style="font-size:13px; font-weight:900; margin-top:16px; border-bottom:2px solid #000; padding-bottom:4px;">RESUMEN DE RECAUDO</div>
+      <div class="balance-print-row"><span>Ventas en Efectivo (Pagado)</span><span>${formatMoney(m.totalEfectivo)}</span></div>
+      <div class="balance-print-row"><span>Ventas en Transferencia (Pagado)</span><span>${formatMoney(m.totalTransferencia)}</span></div>
+      <div class="balance-print-row"><span>Pendientes por Cobrar (Debe)</span><span>${formatMoney(m.totalDebe)}</span></div>
+
+      <div style="font-size:13px; font-weight:900; margin-top:16px; border-bottom:2px solid #000; padding-bottom:4px;">CUADRE DE CAJA POR DOMICILIARIO</div>
+      ${filasCuadreHtml}
+
+      <div style="margin-top:24px; display:flex; justify-content:space-between; font-size:11px;">
+        <div>___________________________<br/>Firma Administración</div>
+        <div>___________________________<br/>Firma Cuadre Caja</div>
+      </div>
+    </div>
+  `;
+
+  mostrarToast('🖨️ Cuadre de caja cerrado. Generando impresión del balance del día...', 'success');
+  window.print();
 }
 
 // =========================================================================
-// SESIÓN Y CONTROL DE ACCESO POR ROL
+// SESIÓN, CONTROL DE ACCESO POR ROL Y REINICIO DEL SISTEMA
 // =========================================================================
+function actualizarVisibilidadSimularPedido() {
+  if (!dom.btnSimularPedidoSidebar) return;
+  const permitido = state.usuarioActivo === 'admin' || state.usuarioActivo === 'operacion';
+  dom.btnSimularPedidoSidebar.classList.toggle('hidden', !permitido);
+}
+
 function iniciarSesionUsuario() {
   const userKey = dom.loginUser.value;
   const passInput = dom.loginPass.value.trim();
@@ -700,27 +981,28 @@ function iniciarSesionUsuario() {
   setModalVisible('roleSelectModal', false);
   desbloquearAudio();
 
-  if (dom.btnAdminAjustar) {
-    dom.btnAdminAjustar.classList.toggle('hidden', state.usuarioActivo !== 'admin');
-  }
+  const esAdmin = state.usuarioActivo === 'admin';
+  if (dom.btnAdminAjustar) dom.btnAdminAjustar.classList.toggle('hidden', !configUser.vistasPermitidas.includes('jornada'));
+  if (dom.btnAdminReiniciar) dom.btnAdminReiniciar.classList.toggle('hidden', !esAdmin);
+  actualizarVisibilidadSimularPedido();
 
-  document.querySelectorAll('.nav-btn').forEach((btn) => {
+  document.querySelectorAll('#mainNav .nav-btn').forEach((btn) => {
     const vistaBtn = btn.getAttribute('data-view');
     btn.classList.toggle('hidden', !configUser.vistasPermitidas.includes(vistaBtn));
   });
 
-  if (state.usuarioActivo === 'admin' && !state.jornadaIniciada) {
-    cambiarVista('balance');
-    dom.modalTitle.textContent = 'Jornada del dia';
-    dom.modalSubtitle.textContent = 'Configura el inventario inicial, costo base de referencia y base en efectivo de cada domiciliario.';
-    setModalVisible('invModal', true);
+  if (!state.jornadaIniciada && configUser.vistasPermitidas.includes('jornada')) {
+    precargarFormularioJornada();
+    cambiarVista('jornada');
+    mostrarToast('👋 Configura la Jornada del día para iniciar en Alistamiento.', 'info');
   } else {
     cambiarVista(configUser.vistaInicial);
-    mostrarToast(`✅ Bienvenido, ${configUser.nombre}`, 'success');
+    mostrarToast(`✅ Bienvenido a CentralCandess, ${configUser.nombre}`, 'success');
   }
 }
 
 function solicitarSalirRol() {
+  cerrarSidebarMovil();
   const nombreUsuario = state.usuarioActivo ? CREDENCIALES_USUARIOS[state.usuarioActivo].nombre : '';
   dom.confirmCurrentRoleLabel.textContent = nombreUsuario;
   setModalVisible('confirmLogoutRoleModal', true);
@@ -734,68 +1016,90 @@ function confirmarSalirRol() {
   cerrarModalSalirRol();
   state.usuarioActivo = null;
   state.domiciliarioActivo = null;
+  state.pedidosExpandidosDomi = [];
+  actualizarVisibilidadSimularPedido();
   dom.driverPanel.classList.add('hidden');
   dom.driverLogin.classList.remove('hidden');
   setModalVisible('roleSelectModal', true);
   renderizarDomiciliario();
 }
 
+function solicitarReinicioSistema() {
+  cerrarSidebarMovil();
+  if (state.usuarioActivo !== 'admin') {
+    mostrarToast('🔒 Solo Admin puede reiniciar el sistema.', 'warning');
+    return;
+  }
+  setModalVisible('confirmResetSystemModal', true);
+}
+
+function cerrarModalReinicioSistema() {
+  setModalVisible('confirmResetSystemModal', false);
+}
+
+function confirmarReinicioSistema() {
+  cerrarModalReinicioSistema();
+  localStorage.removeItem(STORAGE_KEY);
+
+  state.inventario = { pollo: 40, cerdo: 35, mixto: 25 };
+  state.costoBaseReferencia = 0;
+  state.basesDomiciliarios = { Mateo: 50000, Rafael: 50000 };
+  state.jornadaIniciada = false;
+  state.avisoVentaTotalMostrado = false;
+  state.descuentoFamiliarActivo = false;
+  state.pedidos = [];
+  state.costos = [];
+  state.secuenciaOrden = 1;
+  state.secuenciaCosto = 1;
+  state.pedidoEnPantallaId = null;
+  state.ultimoPedidoAnunciadoId = null;
+  state.pedidoSeleccionadoId = null;
+  state.pedidosExpandidosDomi = [];
+  state.domiciliarioActivo = null;
+  state.busquedaHistorial = '';
+  if (dom.sheetsSearchInput) dom.sheetsSearchInput.value = '';
+
+  resetearTodoFirebase();
+  sincronizarBotonDescuentoFamiliar();
+  precargarFormularioJornada();
+  actualizarBarraInventario();
+  recalcularTotalForm();
+  actualizarTodasLasVistas();
+  verificarVentaTotal();
+  cambiarVista('jornada');
+  mostrarToast('🔄 Sistema reiniciado en local y Firebase. Listo para nueva simulación.', 'success');
+}
+
 // =========================================================================
-// INVENTARIO, COSTOS DETALLADOS, BASES, VENTA TOTAL Y EQUILIBRIO
+// JORNADA DEL DÍA, INVENTARIO, VENTA TOTAL Y PUNTO DE EQUILIBRIO
 // =========================================================================
 function totalPastelesVendidos(lista = state.pedidos) {
-  return obtenerPedidosActivos(lista).reduce((acc, p) => {
-    const cant = nonNegInt(p.totalPasteles) || (nonNegInt(p.pollo) + nonNegInt(p.cerdo) + nonNegInt(p.mixto));
-    return acc + cant;
-  }, 0);
+  return pedidosValidos(lista).reduce((acc, p) => acc + p.totalPasteles, 0);
 }
 
-function obtenerCostosFiltradosPorFecha(fechaISO = null) {
-  if (!fechaISO) return state.costosDetallados;
-  return state.costosDetallados.filter((c) => (c.fechaISO || obtenerFechaHoyISO()) === fechaISO);
-}
-
-function sumarCostosPorCategoria(categoria, fechaISO = null) {
-  return obtenerCostosFiltradosPorFecha(fechaISO)
-    .filter((c) => c.categoria === categoria)
-    .reduce((acc, c) => acc + nonNegInt(c.valor), 0);
-}
-
-function obtenerCostoTotalOperativo(fechaISO = null) {
-  const prodDet = sumarCostosPorCategoria('produccion', fechaISO);
-  const opDet = sumarCostosPorCategoria('operativo', fechaISO);
-  const baseRef = (prodDet === 0 && opDet === 0) ? nonNegInt(state.costoBaseReferencia) : 0;
-  return {
-    produccion: prodDet + baseRef,
-    operativo: opDet,
-    total: prodDet + opDet + baseRef
-  };
-}
-
-function minimoPastelesEquilibrio(fechaISO = null) {
-  const costos = obtenerCostoTotalOperativo(fechaISO);
-  return costos.total > 0 ? Math.ceil(costos.total / PRECIO_PASTEL_NORMAL) : 0;
+function minimoPastelesEquilibrio() {
+  const costoTotal = obtenerCostoTotalOperativo();
+  return costoTotal > 0 ? Math.ceil(costoTotal / PRECIO_PASTEL_NORMAL) : 0;
 }
 
 function inventarioAgotado() {
-  return (nonNegInt(state.inventario.pollo) + nonNegInt(state.inventario.cerdo) + nonNegInt(state.inventario.mixto)) <= 0;
+  return (state.inventario.pollo + state.inventario.cerdo + state.inventario.mixto) <= 0;
 }
 
 function poblarResumenVentaTotal() {
-  const hoyISO = obtenerFechaHoyISO();
-  const pedidosHoy = obtenerPedidosActivos(state.pedidos.filter((p) => (p.fechaISO || hoyISO) === hoyISO));
-  const vendidos = totalPastelesVendidos(pedidosHoy);
-  const recaudado = pedidosHoy.reduce((acc, p) => acc + nonNegInt(p.valor), 0);
+  const validos = pedidosValidos(obtenerPedidosFiltrados());
+  const vendidos = totalPastelesVendidos(validos);
+  const recaudado = validos.reduce((acc, p) => acc + p.valor, 0);
 
   if (dom.soldOutSummary) {
     dom.soldOutSummary.innerHTML = `
       <div>
-        <span class="text-xs text-[#d6dec8]/75 block">Pasteles Vendidos Hoy</span>
-        <span class="text-lg font-black text-[#e5a93c]">${vendidos} unidades</span>
+        <span class="text-xs text-[#b8c4ab] block">Pasteles Vendidos</span>
+        <span class="text-lg font-black text-[#e5c100]">${vendidos} unidades</span>
       </div>
       <div>
-        <span class="text-xs text-[#d6dec8]/75 block">Total Ventas Hoy</span>
-        <span class="text-lg font-black text-emerald-300">${formatMoney(recaudado)}</span>
+        <span class="text-xs text-[#b8c4ab] block">Total Facturado</span>
+        <span class="text-lg font-black text-[#a7e068]">${formatMoney(recaudado)}</span>
       </div>
     `;
   }
@@ -803,10 +1107,15 @@ function poblarResumenVentaTotal() {
 
 function mostrarAvisoVentaTotalAhora() {
   poblarResumenVentaTotal();
+  state.avisoVentaTotalMostrado = true;
+  guardarHistorialLocal();
   setModalVisible('soldOutModal', true);
+  reproducirMp3YContinuar(() => {
+    hablar('Venta total, la gloria es para Dios. Ya puedes cerrar el aviso y revisar el balance.');
+  });
 }
 
-function verificarVentaTotal() {
+function verificarVentaTotal(esperarAnuncioPedido = false) {
   const agotado = inventarioAgotado();
   if (dom.btnSoldOutBanner) {
     dom.btnSoldOutBanner.classList.toggle('hidden', !agotado);
@@ -815,9 +1124,9 @@ function verificarVentaTotal() {
     dom.btnSubmitOrder.disabled = agotado;
     dom.btnSubmitOrder.classList.toggle('opacity-50', agotado);
     dom.btnSubmitOrder.classList.toggle('cursor-not-allowed', agotado);
-    dom.btnSubmitOrder.textContent = agotado
-      ? '🛑 Inventario Agotado — No se pueden crear más pedidos'
-      : '✅ Guardar Pedido y Enviar a Cocina';
+    dom.btnSubmitOrder.innerHTML = agotado
+      ? '<i class="bi bi-slash-circle mr-1"></i> Inventario Agotado — No se pueden crear más pedidos'
+      : '<i class="bi bi-check-circle-fill mr-1"></i> Guardar Pedido y Enviar a Cocina';
   }
 
   if (!agotado) {
@@ -826,6 +1135,10 @@ function verificarVentaTotal() {
   }
 
   poblarResumenVentaTotal();
+
+  if (!state.avisoVentaTotalMostrado && !esperarAnuncioPedido) {
+    mostrarAvisoVentaTotalAhora();
+  }
 }
 
 function cerrarAvisoVentaTotal() {
@@ -833,7 +1146,7 @@ function cerrarAvisoVentaTotal() {
   if (state.usuarioActivo === 'admin') {
     cambiarVista('balance');
   }
-  mostrarToast('📊 Aviso cerrado. Puedes consultar Balance, P&G, Cuadres y Cocina libremente.', 'info');
+  mostrarToast('📊 Aviso cerrado. Puedes consultar Balance, Cuadres y Cocina libremente.', 'info');
 }
 
 function reabrirAvisoVentaTotal() {
@@ -843,52 +1156,46 @@ function reabrirAvisoVentaTotal() {
 
 function reiniciarNuevaProduccion() {
   setModalVisible('soldOutModal', false);
-  if (state.usuarioActivo === 'admin') {
-    abrirAjusteInventario();
+  if (state.usuarioActivo === 'admin' || state.usuarioActivo === 'operacion') {
+    cambiarVista('jornada');
   } else {
-    mostrarToast('🔒 Inicia sesión como Admin para cargar nueva producción.', 'warning');
+    mostrarToast('🔒 Inicia sesión para cargar nueva producción.', 'warning');
     confirmarSalirRol();
   }
 }
 
-function guardarInventarioYActivar() {
+function precargarFormularioJornada() {
+  if (!dom.initPollo) return;
+  dom.initPollo.value = state.inventario.pollo;
+  dom.initCerdo.value = state.inventario.cerdo;
+  dom.initMixto.value = state.inventario.mixto;
+  if (dom.initCostoProduccion) dom.initCostoProduccion.value = state.costoBaseReferencia;
+  dom.initBaseMateo.value = state.basesDomiciliarios.Mateo;
+  dom.initBaseRafael.value = state.basesDomiciliarios.Rafael;
+}
+
+function solicitarConfirmacionJornada() {
   const pollo = nonNegInt(dom.initPollo.value);
   const cerdo = nonNegInt(dom.initCerdo.value);
   const mixto = nonNegInt(dom.initMixto.value);
-  const costoBaseReferencia = nonNegInt(dom.initCostoBase ? dom.initCostoBase.value : state.costoBaseReferencia);
+  const costoBaseReferencia = dom.initCostoProduccion ? nonNegInt(dom.initCostoProduccion.value) : 0;
   const baseMateo = nonNegInt(dom.initBaseMateo.value);
   const baseRafael = nonNegInt(dom.initBaseRafael.value);
 
   if (pollo + cerdo + mixto === 0) {
-    mostrarToast('⚠️ Debes ingresar al menos 1 pastel en el inventario para iniciar.', 'warning');
+    mostrarToast('⚠️ Debes ingresar al menos 1 pastel en el inventario.', 'warning');
     return;
   }
 
-  state.valoresJornadaPendientes = {
-    pollo,
-    cerdo,
-    mixto,
-    costoBaseReferencia,
-    baseMateo,
-    baseRafael
-  };
-
-  if (dom.confirmJornadaSummary) {
-    dom.confirmJornadaSummary.innerHTML = `
-      <div>• Inventario: <strong>${pollo} Pollo, ${cerdo} Cerdo, ${mixto} Mixto</strong></div>
-      <div>• Costo base de referencia: <strong>${formatMoney(costoBaseReferencia)}</strong></div>
-      <div>• Bases efectivo: <strong>Mateo ${formatMoney(baseMateo)} • Rafael ${formatMoney(baseRafael)}</strong></div>
-    `;
-  }
-
-  setModalVisible('invModal', false);
+  state.valoresJornadaPendientes = { pollo, cerdo, mixto, costoBaseReferencia, baseMateo, baseRafael };
+  dom.confirmUpdateJornadaText.textContent =
+    `Inventario: ${pollo} Pollo, ${cerdo} Cerdo, ${mixto} Mixto • Costo base: ${formatMoney(costoBaseReferencia)} • Bases: ${formatMoney(baseMateo)} / ${formatMoney(baseRafael)}.`;
   setModalVisible('confirmUpdateJornadaModal', true);
 }
 
 function cancelarConfirmacionJornada() {
   state.valoresJornadaPendientes = null;
   setModalVisible('confirmUpdateJornadaModal', false);
-  setModalVisible('invModal', true);
 }
 
 function aplicarActualizacionJornada() {
@@ -905,7 +1212,6 @@ function aplicarActualizacionJornada() {
   state.valoresJornadaPendientes = null;
   desbloquearAudio();
   guardarHistorialLocal();
-  sincronizarJornadaFirebase();
   guardarJornadaPorFechaFirebase(hoyISO, {
     fechaISO: hoyISO,
     inventarioAsignado: { pollo, cerdo, mixto },
@@ -925,71 +1231,6 @@ function aplicarActualizacionJornada() {
   mostrarToast('✅ Jornada actualizada y sincronizada. Listo en Alistamiento.', 'success');
 }
 
-function abrirAjusteInventario() {
-  if (state.usuarioActivo !== 'admin') {
-    mostrarToast('🔒 Solo el usuario Admin puede modificar inventario, costos y bases.', 'warning');
-    return;
-  }
-  dom.modalTitle.textContent = 'Jornada del dia';
-  dom.modalSubtitle.textContent = 'Actualiza el inventario disponible, costo base de referencia o base de domiciliarios.';
-  dom.initPollo.value = state.inventario.pollo;
-  dom.initCerdo.value = state.inventario.cerdo;
-  dom.initMixto.value = state.inventario.mixto;
-  if (dom.initCostoBase) dom.initCostoBase.value = state.costoBaseReferencia;
-  dom.initBaseMateo.value = state.basesDomiciliarios.Mateo;
-  dom.initBaseRafael.value = state.basesDomiciliarios.Rafael;
-  setModalVisible('invModal', true);
-}
-
-function agregarCostoDetallado() {
-  if (state.usuarioActivo !== 'admin') {
-    mostrarToast('🔒 Solo Admin puede registrar costos.', 'warning');
-    return;
-  }
-  const categoria = dom.costCategoria && dom.costCategoria.value === 'operativo' ? 'operativo' : 'produccion';
-  const concepto = dom.costConcepto ? dom.costConcepto.value.trim() : '';
-  const valor = nonNegInt(dom.costValor ? dom.costValor.value : 0);
-
-  if (!concepto) {
-    mostrarToast('⚠️ Escribe el concepto del costo o gasto.', 'warning');
-    return;
-  }
-  if (valor <= 0) {
-    mostrarToast('⚠️ Ingresa un valor mayor a $0.', 'warning');
-    return;
-  }
-
-  const fechaISO = (dom.balanceDatePicker && dom.balanceDatePicker.value) || obtenerFechaHoyISO();
-  const item = normalizarCostoItem({
-    id: `COST-${String(state.secuenciaCosto++).padStart(3, '0')}-${Date.now().toString().slice(-4)}`,
-    categoria,
-    concepto,
-    valor,
-    fechaISO,
-    fecha: obtenerFechaFormateada(fechaISO)
-  });
-
-  state.costosDetallados.push(item);
-  if (dom.costConcepto) dom.costConcepto.value = '';
-  if (dom.costValor) dom.costValor.value = '';
-
-  guardarHistorialLocal();
-  sincronizarJornadaFirebase();
-  actualizarBarraInventario();
-  renderizarBalance();
-  mostrarToast(`✅ ${categoria === 'produccion' ? 'Costo de producción' : 'Gasto operativo'} agregado.`, 'success');
-}
-
-function eliminarCostoDetallado(costoId) {
-  if (state.usuarioActivo !== 'admin') return;
-  state.costosDetallados = state.costosDetallados.filter((c) => c.id !== costoId);
-  guardarHistorialLocal();
-  sincronizarJornadaFirebase();
-  actualizarBarraInventario();
-  renderizarBalance();
-  mostrarToast('🗑️ Registro de costo eliminado.', 'info');
-}
-
 function actualizarBarraInventario() {
   dom.stockPollo.textContent = state.inventario.pollo;
   dom.stockCerdo.textContent = state.inventario.cerdo;
@@ -1005,10 +1246,8 @@ function actualizarBarraInventario() {
 function actualizarIndicadorEquilibrio() {
   if (!dom.pillEquilibrio || !dom.textoEquilibrio) return;
 
-  const hoyISO = obtenerFechaHoyISO();
-  const pedidosHoy = state.pedidos.filter((p) => (p.fechaISO || hoyISO) === hoyISO);
-  const vendidos = totalPastelesVendidos(pedidosHoy);
-  const minimo = minimoPastelesEquilibrio(hoyISO);
+  const vendidos = totalPastelesVendidos(obtenerPedidosFiltrados());
+  const minimo = minimoPastelesEquilibrio();
   const metaCubierta = minimo > 0 && vendidos >= minimo;
 
   dom.textoEquilibrio.textContent = `${vendidos} / ${minimo} pasteles`;
@@ -1023,15 +1262,16 @@ function actualizarIndicadorEquilibrio() {
 function estilizarBotonNav(btn, vistaActiva) {
   const vistaBtn = btn.getAttribute('data-view');
   const esActiva = vistaBtn === vistaActiva;
+  const base = 'nav-btn w-full px-3 py-2.5 rounded-xl text-sm transition cursor-pointer flex items-center gap-2.5';
 
   if (esActiva) {
-    btn.className = 'nav-btn cc-gold-btn px-3 py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer flex items-center gap-1.5';
-  } else if (vistaBtn === 'sheets') {
-    btn.className = 'nav-btn bg-[#10320b] hover:bg-[#1a4712] text-emerald-300 border border-emerald-400/35 font-bold px-3 py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer flex items-center gap-1.5';
-  } else if (vistaBtn === 'balance') {
-    btn.className = 'nav-btn bg-[#10320b] hover:bg-[#1a4712] text-[#e5a93c] border border-[#c88719]/35 font-bold px-3 py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer flex items-center gap-1.5';
+    btn.className = `${base} candelaria-btn-primary font-extrabold`;
+  } else if (vistaBtn === 'costos') {
+    btn.className = `${base} candelaria-btn-secondary text-[#a7e068] border-[#6f9b32]/40 font-bold`;
+  } else if (vistaBtn === 'balance' || vistaBtn === 'cuadre-domi') {
+    btn.className = `${base} candelaria-btn-secondary text-[#e5c100] border-[#e5c100]/35 font-bold`;
   } else {
-    btn.className = 'nav-btn bg-[#10320b] hover:bg-[#1a4712] text-[#f2f5e9] font-bold px-3 py-2 rounded-xl text-xs sm:text-sm transition cursor-pointer flex items-center gap-1.5';
+    btn.className = `${base} candelaria-btn-secondary font-bold`;
   }
 }
 
@@ -1042,11 +1282,15 @@ function cambiarVista(vista) {
     return;
   }
 
+  if (vista === 'jornada') {
+    precargarFormularioJornada();
+  }
+
   document.querySelectorAll('.app-view').forEach((el) => el.classList.add('hidden'));
   const target = document.getElementById(`view-${vista}`);
   if (target) target.classList.remove('hidden');
 
-  document.querySelectorAll('.nav-btn').forEach((btn) => {
+  document.querySelectorAll('#mainNav .nav-btn, #btnAdminAjustar').forEach((btn) => {
     const vistaBtn = btn.getAttribute('data-view');
     if (configUser && !configUser.vistasPermitidas.includes(vistaBtn)) {
       btn.classList.add('hidden');
@@ -1055,16 +1299,50 @@ function cambiarVista(vista) {
     estilizarBotonNav(btn, vista);
   });
 
+  cerrarSidebarMovil();
   actualizarTodasLasVistas();
 }
 
 // =========================================================================
-// REGISTRO DE PEDIDOS
+// REGISTRO DE PEDIDOS, DESCUENTO FAMILIAR, SELECCIÓN EN TABLA Y EDICIÓN
 // =========================================================================
-function obtenerPrecioUnitarioActualFormulario() {
-  return dom.descuentoFamiliarCheck && dom.descuentoFamiliarCheck.checked
-    ? PRECIO_PASTEL_FAMILIAR
-    : PRECIO_PASTEL_NORMAL;
+function sincronizarBotonDescuentoFamiliar() {
+  const activo = Boolean(state.descuentoFamiliarActivo);
+  if (dom.btnDescuentoFamiliar) {
+    dom.btnDescuentoFamiliar.setAttribute('aria-pressed', String(activo));
+    dom.btnDescuentoFamiliar.className = activo
+      ? 'bg-[#5b8c2a] hover:bg-[#6ba333] text-[#f4f4e6] border border-[#a7e068] font-extrabold px-4 py-2.5 rounded-2xl text-xs sm:text-sm transition cursor-pointer flex items-center gap-2 shadow'
+      : 'candelaria-btn-secondary border-[#e5c100]/45 text-[#e5c100] font-extrabold px-4 py-2.5 rounded-2xl text-xs sm:text-sm transition cursor-pointer flex items-center gap-2';
+  }
+  if (dom.labelDescuentoFamiliar) {
+    dom.labelDescuentoFamiliar.textContent = activo
+      ? 'Familiar Activo ($18.000)'
+      : 'Descuento Familiar ($18.000)';
+  }
+  const etiquetaPrecio = activo
+    ? `${formatMoney(PRECIO_PASTEL_FAMILIAR)} c/u`
+    : `${formatMoney(PRECIO_PASTEL_NORMAL)} c/u`;
+  document.querySelectorAll('.flavor-unit-price').forEach((el) => {
+    el.textContent = etiquetaPrecio;
+  });
+  if (dom.orderPricingInfo) {
+    dom.orderPricingInfo.innerHTML = activo
+      ? 'Precio activo: <strong>Descuento Familiar a $18.000 c/u</strong> (Normal: $22.000).'
+      : 'Precio unitario normal: <strong>$22.000</strong> • Descuento familiar: <strong>$18.000</strong> (Pollo, Cerdo o Mixto).';
+  }
+}
+
+function alternarDescuentoFamiliar() {
+  state.descuentoFamiliarActivo = !state.descuentoFamiliarActivo;
+  sincronizarBotonDescuentoFamiliar();
+  recalcularTotalForm();
+  mostrarToast(
+    state.descuentoFamiliarActivo
+      ? '👨‍👩‍👧‍👦 Descuento familiar activado: pasteles a $18.000.'
+      : '💵 Precio normal restaurado: pasteles a $22.000.',
+    'info',
+    2400
+  );
 }
 
 function leerCantidadesFormulario() {
@@ -1072,8 +1350,7 @@ function leerCantidadesFormulario() {
     pollo: nonNegInt(dom.cantPollo.value),
     cerdo: nonNegInt(dom.cantCerdo.value),
     mixto: nonNegInt(dom.cantMixto.value),
-    domicilio: nonNegInt(dom.valorDomicilio.value),
-    precioUnitario: obtenerPrecioUnitarioActualFormulario()
+    domicilio: nonNegInt(dom.valorDomicilio.value)
   };
 }
 
@@ -1085,9 +1362,12 @@ function cambiarCantidad(inputId, delta) {
 }
 
 function recalcularTotalForm() {
-  const { pollo, cerdo, mixto, domicilio, precioUnitario } = leerCantidadesFormulario();
+  const { pollo, cerdo, mixto, domicilio } = leerCantidadesFormulario();
+  const precioUnitario = obtenerPrecioUnitarioActualFormulario();
   const total = ((pollo + cerdo + mixto) * precioUnitario) + domicilio;
-  if (dom.formTotalDisplay) dom.formTotalDisplay.textContent = formatMoney(total);
+  if (dom.formTotalDisplay) {
+    dom.formTotalDisplay.textContent = formatMoney(total);
+  }
 }
 
 async function validarYCrearPedido(datos) {
@@ -1163,13 +1443,34 @@ async function validarYCrearPedido(datos) {
     state.pedidos.push(nuevoPedido);
   }
   guardarHistorialLocal();
-  sincronizarJornadaFirebase();
   guardarPedidoFirebase(nuevoPedido);
   actualizarTodasLasVistas();
 
   if (quedaAgotadoConEstePedido && !state.avisoVentaTotalMostrado) {
     state.avisoVentaTotalMostrado = true;
-    sincronizarJornadaFirebase();
+    poblarResumenVentaTotal();
+    if (esVistaCocinaActiva() && state.pedidoEnPantallaId === nuevoPedido.id) {
+      state.ultimoPedidoAnunciadoId = nuevoPedido.id;
+      anunciarPedidoEnVozAlta(nuevoPedido, () => {
+        mostrarAvisoVentaTotalAhora();
+      });
+    } else {
+      hablar(construirTextoAnuncioPedido(nuevoPedido), () => {
+        mostrarAvisoVentaTotalAhora();
+      });
+    }
+  } else {
+    verificarVentaTotal();
+  }
+
+  return nuevoPedido;
+}
+  guardarHistorialLocal();
+  guardarPedidoFirebase(nuevoPedido);
+  actualizarTodasLasVistas();
+
+  if (quedaAgotadoConEstePedido && !state.avisoVentaTotalMostrado) {
+    state.avisoVentaTotalMostrado = true;
     poblarResumenVentaTotal();
     if (esVistaCocinaActiva() && state.pedidoEnPantallaId === nuevoPedido.id) {
       state.ultimoPedidoAnunciadoId = nuevoPedido.id;
@@ -1201,7 +1502,7 @@ async function registrarPedidoManual() {
   const medioPago = dom.cliPago.value;
   const estadoCompra = dom.cliEstadoCompra.value;
   const obs = dom.cliObs.value.trim();
-  const { pollo, cerdo, mixto, domicilio, precioUnitario } = leerCantidadesFormulario();
+  const { pollo, cerdo, mixto, domicilio } = leerCantidadesFormulario();
 
   if (!cliente || !telefono || !direccion) {
     mostrarToast('⚠️ Completa nombre, teléfono y dirección del cliente.', 'warning');
@@ -1209,7 +1510,7 @@ async function registrarPedidoManual() {
   }
 
   const creado = await validarYCrearPedido({
-    fechaISO, cliente, telefono, direccion, medioPago, estadoCompra, domicilio, precioUnitario, pollo, cerdo, mixto, obs
+    fechaISO, cliente, telefono, direccion, medioPago, estadoCompra, domicilio, pollo, cerdo, mixto, obs
   });
 
   if (creado) {
@@ -1219,14 +1520,257 @@ async function registrarPedidoManual() {
     dom.cantCerdo.value = 0;
     dom.cantMixto.value = 0;
     dom.valorDomicilio.value = 0;
-    if (dom.descuentoFamiliarCheck) dom.descuentoFamiliarCheck.checked = false;
     recalcularTotalForm();
     mostrarToast(`✅ Pedido ${creado.id} guardado (${creado.fecha}) y enviado a cola.`, 'success');
   }
 }
 
+  const base = MUESTRAS_SHEETS[Math.floor(Math.random() * MUESTRAS_SHEETS.length)];
+  let pollo = Math.min(base.pollo, state.inventario.pollo);
+  let cerdo = Math.min(base.cerdo, state.inventario.cerdo);
+  let mixto = Math.min(base.mixto, state.inventario.mixto);
+
+  if (pollo + cerdo + mixto === 0) {
+    if (state.inventario.pollo > 0) pollo = 1;
+    else if (state.inventario.cerdo > 0) cerdo = 1;
+    else if (state.inventario.mixto > 0) mixto = 1;
+  }
+
+  const creado = validarYCrearPedido({ ...base, pollo, cerdo, mixto });
+  if (creado) {
+    mostrarToast(`📊 Pedido simulado: ${creado.id} (${creado.cliente})`, 'info');
+  }
+}
+
+function seleccionarPedidoEnTabla(id) {
+  state.pedidoSeleccionadoId = state.pedidoSeleccionadoId === id ? null : id;
+  renderizarDetallePedidoSeleccionado();
+  renderizarTablaSheets();
+}
+
+function renderizarDetallePedidoSeleccionado() {
+  if (!dom.selectedOrderCard) return;
+
+  const pedido = state.pedidoSeleccionadoId
+    ? state.pedidos.find((p) => p.id === state.pedidoSeleccionadoId)
+    : null;
+
+  if (!pedido) {
+    dom.selectedOrderCard.classList.add('hidden');
+    dom.selectedOrderCard.innerHTML = '';
+    return;
+  }
+
+  const puedeEditarOCancelar = pedido.estado !== 'Cancelado';
+  const saboresTexto = [
+    pedido.pollo > 0 ? `${pedido.pollo} Pollo` : '',
+    pedido.cerdo > 0 ? `${pedido.cerdo} Cerdo` : '',
+    pedido.mixto > 0 ? `${pedido.mixto} Mixto` : ''
+  ].filter(Boolean).join(' • ');
+  const precioUnit = obtenerPrecioPastelPedido(pedido);
+
+  dom.selectedOrderCard.classList.remove('hidden');
+  dom.selectedOrderCard.innerHTML = `
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div class="space-y-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="candelaria-btn-primary text-xs font-black px-2.5 py-0.5 rounded-md">SELECCIONADO #${escapeHtml(pedido.id)}</span>
+          <span class="text-xs font-bold text-[#c4d0b8]">📅 ${escapeHtml(pedido.fecha)}</span>
+          <span class="status-badge ${obtenerClaseEstadoPedido(pedido.estado)}">${escapeHtml(pedido.estado)}</span>
+          <span class="status-badge ${pedido.estadoCompra === 'Pagado' ? 'buy-badge--pagado' : 'buy-badge--debe'}">${escapeHtml(pedido.estadoCompra)} (${escapeHtml(pedido.medioPago)})</span>
+          ${precioUnit === PRECIO_PASTEL_FAMILIAR ? `<span class="bg-[#e5c100]/15 text-[#e5c100] border border-[#e5c100]/40 text-[11px] font-black px-2 py-0.5 rounded">Familiar $18.000</span>` : ''}
+        </div>
+        <h4 class="text-lg sm:text-xl font-black text-white">${escapeHtml(pedido.cliente)} <span class="text-sm font-semibold text-[#c4d0b8]">• 📞 ${escapeHtml(pedido.telefono)}</span></h4>
+        <p class="text-xs sm:text-sm text-[#d7decb]">📍 ${escapeHtml(pedido.direccion)} • 🍽️ ${escapeHtml(saboresTexto)} (${formatMoney(precioUnit)} c/u) • 💰 Total: <strong class="text-[#a7e068]">${formatMoney(pedido.valor)}</strong></p>
+        ${pedido.obs ? `<p class="text-xs text-[#fef08a]">📌 Obs: ${escapeHtml(pedido.obs)}</p>` : ''}
+        ${pedido.motivoCancelacion ? `<p class="text-xs text-red-300 font-bold">🚫 Motivo cancelación: ${escapeHtml(pedido.motivoCancelacion)}</p>` : ''}
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <button type="button" data-action="print-ticket" data-order-id="${pedido.id}" class="candelaria-btn-secondary hover:border-[#e5c100] font-extrabold px-3.5 py-2.5 rounded-xl text-xs transition cursor-pointer flex items-center gap-1.5">
+          <i class="bi bi-printer-fill text-[#e5c100]"></i>
+          <span>Imprimir Ticket</span>
+        </button>
+
+        ${puedeEditarOCancelar ? `
+          <button type="button" data-action="open-edit-order" data-order-id="${pedido.id}" class="candelaria-btn-primary font-extrabold px-3.5 py-2.5 rounded-xl text-xs transition cursor-pointer flex items-center gap-1.5">
+            <i class="bi bi-pencil-square"></i>
+            <span>Editar Pedido</span>
+          </button>
+
+          <button type="button" data-action="open-cancel-order" data-order-id="${pedido.id}" class="bg-red-600 hover:bg-red-500 text-white font-extrabold px-3.5 py-2.5 rounded-xl text-xs transition cursor-pointer flex items-center gap-1.5">
+            <i class="bi bi-x-circle-fill"></i>
+            <span>Cancelar Pedido</span>
+          </button>
+        ` : ''}
+
+        <button type="button" data-action="deselect-order" class="candelaria-btn-secondary px-3 py-2.5 rounded-xl text-xs font-bold cursor-pointer" title="Cerrar detalle">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </div>
+    </div>
+  `;
+}
+
 // =========================================================================
-// VISTA 1: COCINA / ALISTAMIENTO (COLA FIFO FILTRADA POR JORNADA DE HOY)
+// EDICIÓN DE PEDIDOS (AJUSTANDO INVENTARIO Y TOTALES)
+// =========================================================================
+function abrirModalEditarPedido(id) {
+  const pedido = state.pedidos.find((p) => p.id === id);
+  if (!pedido || pedido.estado === 'Cancelado') return;
+
+  state.pedidoPendienteEditarId = pedido.id;
+  dom.editOrderIdLabel.textContent = `#${pedido.id}`;
+  dom.editCliNombre.value = pedido.cliente;
+  dom.editCliTel.value = pedido.telefono;
+  dom.editCliDir.value = pedido.direccion;
+  dom.editCantPollo.value = pedido.pollo;
+  dom.editCantCerdo.value = pedido.cerdo;
+  dom.editCantMixto.value = pedido.mixto;
+  dom.editValorDomi.value = pedido.domicilioValor || 0;
+  dom.editMedioPago.value = pedido.medioPago || 'Efectivo';
+  dom.editEstadoCompra.value = pedido.estadoCompra || 'Debe';
+  dom.editCliObs.value = pedido.obs || '';
+  setModalVisible('editOrderModal', true);
+}
+
+function cerrarModalEditarPedido() {
+  state.pedidoPendienteEditarId = null;
+  setModalVisible('editOrderModal', false);
+}
+
+function guardarEdicionPedido() {
+  if (!state.pedidoPendienteEditarId) return;
+  const pedido = state.pedidos.find((p) => p.id === state.pedidoPendienteEditarId);
+  if (!pedido || pedido.estado === 'Cancelado') return;
+
+  const cliente = dom.editCliNombre.value.trim();
+  const telefono = dom.editCliTel.value.trim();
+  const direccion = dom.editCliDir.value.trim();
+  const nuevoPollo = nonNegInt(dom.editCantPollo.value);
+  const nuevoCerdo = nonNegInt(dom.editCantCerdo.value);
+  const nuevoMixto = nonNegInt(dom.editCantMixto.value);
+  const nuevoDomi = nonNegInt(dom.editValorDomi.value);
+  const nuevoMedioPago = dom.editMedioPago.value;
+  const nuevoEstadoCompra = dom.editEstadoCompra.value;
+  const nuevaObs = dom.editCliObs.value.trim();
+
+  if (!cliente || !telefono || !direccion) {
+    mostrarToast('⚠️ Completa nombre, teléfono y dirección.', 'warning');
+    return;
+  }
+  if (nuevoPollo + nuevoCerdo + nuevoMixto <= 0) {
+    mostrarToast('⚠️ El pedido debe tener al menos 1 pastel.', 'warning');
+    return;
+  }
+
+  const nuevasCant = { pollo: nuevoPollo, cerdo: nuevoCerdo, mixto: nuevoMixto };
+  for (const sabor of SABORES) {
+    const disponibleReal = state.inventario[sabor] + nonNegInt(pedido[sabor]);
+    if (nuevasCant[sabor] > disponibleReal) {
+      mostrarToast(`❌ Stock insuficiente de ${sabor.toUpperCase()} (máximo ${disponibleReal}).`, 'error');
+      return;
+    }
+  }
+
+  SABORES.forEach((sabor) => {
+    state.inventario[sabor] = state.inventario[sabor] + nonNegInt(pedido[sabor]) - nuevasCant[sabor];
+  });
+
+  const precioUnitario = obtenerPrecioPastelPedido(pedido);
+  const cambios = {
+    cliente,
+    telefono,
+    direccion,
+    pollo: nuevoPollo,
+    cerdo: nuevoCerdo,
+    mixto: nuevoMixto,
+    totalPasteles: nuevoPollo + nuevoCerdo + nuevoMixto,
+    domicilioValor: nuevoDomi,
+    precioUnitario,
+    descuentoFamiliar: precioUnitario === PRECIO_PASTEL_FAMILIAR,
+    valor: ((nuevoPollo + nuevoCerdo + nuevoMixto) * precioUnitario) + nuevoDomi,
+    medioPago: nuevoMedioPago,
+    estadoCompra: nuevoEstadoCompra,
+    obs: nuevaObs
+  };
+
+  Object.assign(pedido, cambios);
+  guardarHistorialLocal();
+  actualizarPedidoFirebase(pedido.id, cambios);
+  actualizarBarraInventario();
+  actualizarTodasLasVistas();
+  verificarVentaTotal();
+  cerrarModalEditarPedido();
+  mostrarToast(`✅ Pedido ${pedido.id} actualizado y sincronizado.`, 'success');
+}
+
+// =========================================================================
+// CANCELACIÓN DE PEDIDOS CON OBSERVACIÓN
+// =========================================================================
+function abrirModalCancelarPedido(id) {
+  const pedido = state.pedidos.find((p) => p.id === id);
+  if (!pedido || pedido.estado === 'Cancelado') return;
+
+  state.pedidoPendienteCancelarId = pedido.id;
+  dom.cancelOrderIdLabel.textContent = `#${pedido.id}`;
+  dom.cancelOrderClientLabel.textContent = `${pedido.cliente} • ${pedido.totalPasteles} pasteles (${formatMoney(pedido.valor)})`;
+  dom.cancelOrderReason.value = '';
+  setModalVisible('cancelOrderModal', true);
+  setTimeout(() => dom.cancelOrderReason.focus(), 50);
+}
+
+function cerrarModalCancelarPedido() {
+  state.pedidoPendienteCancelarId = null;
+  if (dom.cancelOrderReason) dom.cancelOrderReason.value = '';
+  setModalVisible('cancelOrderModal', false);
+}
+
+function confirmarCancelacionPedido() {
+  if (!state.pedidoPendienteCancelarId) return;
+  const motivo = dom.cancelOrderReason.value.trim();
+  if (!motivo) {
+    mostrarToast('⚠️ Debes escribir una observación o motivo para cancelar el pedido.', 'warning');
+    dom.cancelOrderReason.focus();
+    return;
+  }
+
+  const pedido = state.pedidos.find((p) => p.id === state.pedidoPendienteCancelarId);
+  if (pedido && pedido.estado !== 'Cancelado') {
+    const cambios = {
+      estado: 'Cancelado',
+      listoEnCocina: false,
+      enCamino: false,
+      domi: '',
+      motivoCancelacion: motivo
+    };
+    Object.assign(pedido, cambios);
+    state.pedidosExpandidosDomi = state.pedidosExpandidosDomi.filter((item) => item !== pedido.id);
+
+    SABORES.forEach((sabor) => {
+      state.inventario[sabor] += nonNegInt(pedido[sabor]);
+    });
+
+    guardarHistorialLocal();
+    actualizarPedidoFirebase(pedido.id, cambios);
+    actualizarBarraInventario();
+    actualizarTodasLasVistas();
+    verificarVentaTotal();
+    mostrarToast(`🚫 Pedido ${pedido.id} cancelado. Pasteles devueltos al inventario.`, 'info');
+  }
+
+  cerrarModalCancelarPedido();
+}
+
+function obtenerClaseEstadoPedido(estado) {
+  if (estado === 'Entregado') return 'status-badge--entregado';
+  if (estado === 'En reparto' || estado === 'Asignado') return 'status-badge--reparto';
+  if (estado === 'Cancelado') return 'status-badge--cancelado';
+  return 'status-badge--pendiente';
+}
+
+// =========================================================================
+// VISTA 1: COCINA / ALISTAMIENTO
 // =========================================================================
 function renderizarCocina() {
   const hoyISO = obtenerFechaHoyISO();
@@ -1250,9 +1794,9 @@ function renderizarCocina() {
     stage.className = 'kitchen-stage kitchen-stage--idle rounded-3xl p-6 sm:p-10 min-h-[380px] flex flex-col items-center justify-center text-center shadow-2xl';
     stage.innerHTML = `
       <span class="text-5xl mb-3">✅</span>
-      <h2 class="text-2xl sm:text-3xl font-black text-[#f2f5e9]">Sin pedidos pendientes por alistar</h2>
-      <p class="text-[#d6dec8]/80 mt-2 max-w-md text-sm sm:text-base">
-        Cuando ingrese un nuevo pedido hoy, sonará el timbre y se dictará en voz alta automáticamente.
+      <h2 class="text-2xl sm:text-3xl font-black text-[#f4f4e6]">Sin pedidos pendientes por alistar</h2>
+      <p class="text-[#c4d0b8] mt-2 max-w-md text-sm sm:text-base">
+        Cuando ingrese un nuevo registro en Pedidos, al entrar a Alistamiento sonará el mp3 e inmediatamente se dictará en voz alta.
       </p>
     `;
     return;
@@ -1262,90 +1806,568 @@ function renderizarCocina() {
   stage.className = 'kitchen-stage kitchen-stage--active rounded-3xl p-6 sm:p-10 min-h-[380px] flex flex-col items-center justify-center text-center shadow-2xl';
 
   const tarjetasSabores = [
-    actual.pollo > 0 ? `<div class="cc-subsurface border-2 border-[#c88719]/50 rounded-2xl px-6 py-4 min-w-[125px]"><span class="text-4xl sm:text-5xl font-black text-[#e5a93c] block">${actual.pollo}</span><span class="text-sm font-extrabold text-[#f2f5e9] mt-1 block">🐔 Pollo</span></div>` : '',
-    actual.cerdo > 0 ? `<div class="cc-subsurface border-2 border-[#c88719]/50 rounded-2xl px-6 py-4 min-w-[125px]"><span class="text-4xl sm:text-5xl font-black text-[#e5a93c] block">${actual.cerdo}</span><span class="text-sm font-extrabold text-[#f2f5e9] mt-1 block">🐷 Cerdo</span></div>` : '',
-    actual.mixto > 0 ? `<div class="cc-subsurface border-2 border-[#c88719]/50 rounded-2xl px-6 py-4 min-w-[125px]"><span class="text-4xl sm:text-5xl font-black text-[#e5a93c] block">${actual.mixto}</span><span class="text-sm font-extrabold text-[#f2f5e9] mt-1 block">🍖🍗 Mixto</span></div>` : ''
+    actual.pollo > 0 ? `<div class="candelaria-surface border-2 border-[#e5c100]/55 rounded-2xl px-6 py-4 min-w-[125px]"><span class="text-4xl sm:text-5xl font-black text-[#e5c100] block">${actual.pollo}</span><span class="text-sm font-extrabold text-[#f4f4e6] mt-1 block">🐔 Pollo</span></div>` : '',
+    actual.cerdo > 0 ? `<div class="candelaria-surface border-2 border-[#e5c100]/55 rounded-2xl px-6 py-4 min-w-[125px]"><span class="text-4xl sm:text-5xl font-black text-[#e5c100] block">${actual.cerdo}</span><span class="text-sm font-extrabold text-[#f4f4e6] mt-1 block">🐷 Cerdo</span></div>` : '',
+    actual.mixto > 0 ? `<div class="candelaria-surface border-2 border-[#e5c100]/55 rounded-2xl px-6 py-4 min-w-[125px]"><span class="text-4xl sm:text-5xl font-black text-[#e5c100] block">${actual.mixto}</span><span class="text-sm font-extrabold text-[#f4f4e6] mt-1 block">🍖🍗 Mixto</span></div>` : ''
   ].join('');
 
   stage.innerHTML = `
     <div class="flex flex-wrap items-center justify-center gap-2 mb-3">
-      <span class="cc-gold-btn text-xs sm:text-sm px-3.5 py-1 rounded-full uppercase tracking-wide">
+      <span class="candelaria-btn-primary text-xs sm:text-sm font-black px-3.5 py-1 rounded-full uppercase tracking-wide">
         Orden #${escapeHtml(actual.id)}
       </span>
-      <span class="bg-[#10320b] text-[#d6dec8] text-xs font-bold px-3 py-1 rounded-full">
+      <span class="candelaria-btn-secondary text-xs font-bold px-3 py-1 rounded-full">
         🕒 ${escapeHtml(actual.fecha)}
       </span>
-      ${actual.descuentoFamiliar ? '<span class="bg-amber-500/20 text-amber-200 border border-amber-400/40 text-xs font-extrabold px-3 py-1 rounded-full">👨‍👩‍👧‍👦 Precio Familiar ($18k)</span>' : ''}
-      ${enCola.length > 1 ? `<span class="bg-[#26631d]/40 text-emerald-200 border border-emerald-400/40 text-xs font-bold px-3 py-1 rounded-full">+${enCola.length - 1} en espera</span>` : ''}
+      ${enCola.length > 1 ? `<span class="bg-sky-500/20 text-sky-200 border border-sky-400/40 text-xs font-bold px-3 py-1 rounded-full">+${enCola.length - 1} en espera</span>` : ''}
     </div>
 
     <h1 class="text-3xl sm:text-5xl font-black text-white tracking-tight">${escapeHtml(actual.cliente)}</h1>
-    <p class="text-[#d6dec8]/80 text-sm sm:text-base mt-1">📍 ${escapeHtml(actual.direccion)} • 📞 ${escapeHtml(actual.telefono)}</p>
+    <p class="text-[#c4d0b8] text-sm sm:text-base mt-1">📍 ${escapeHtml(actual.direccion)} • 📞 ${escapeHtml(actual.telefono)}</p>
 
     <div class="flex flex-wrap justify-center gap-4 my-6">
       ${tarjetasSabores}
     </div>
 
-    ${actual.obs ? `<div class="bg-[#c88719]/20 border border-[#c88719]/45 text-[#fde68a] px-4 py-2.5 rounded-xl text-sm font-bold mb-5 max-w-lg">⚠️ Nota: ${escapeHtml(actual.obs)}</div>` : ''}
+    ${actual.obs ? `<div class="bg-[#e5c100]/15 border border-[#e5c100]/45 text-[#fef08a] px-4 py-2.5 rounded-xl text-sm font-bold mb-5 max-w-lg">⚠️ Nota: ${escapeHtml(actual.obs)}</div>` : ''}
 
-    <div class="flex flex-wrap items-center justify-center gap-3 w-full max-w-md">
-      <button type="button" data-action="repeat-voice" class="bg-[#10320b] hover:bg-[#1a4712] text-[#f2f5e9] border border-[#c88719]/35 font-bold py-4 px-5 rounded-2xl text-base transition cursor-pointer">
-        🔊 Repetir Voz
+    <div class="flex flex-wrap items-center justify-center gap-3 w-full max-w-xl">
+      <button type="button" data-action="repeat-voice" class="candelaria-btn-secondary font-bold py-4 px-4 rounded-2xl text-sm sm:text-base transition cursor-pointer">
+        <i class="bi bi-volume-up-fill mr-1"></i> Repetir Voz
       </button>
-      <button type="button" data-action="mark-ready" data-order-id="${escapeHtml(actual.id)}" class="flex-1 bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-[#071b06] font-black py-4 px-6 rounded-2xl text-lg transition shadow-lg cursor-pointer">
-        ✅ LISTO (Espacio)
+      <button type="button" data-action="print-ticket" data-order-id="${actual.id}" class="candelaria-btn-secondary hover:border-[#e5c100] font-extrabold py-4 px-4 rounded-2xl text-sm sm:text-base transition cursor-pointer">
+        <i class="bi bi-printer-fill text-[#e5c100] mr-1"></i> Ticket
+      </button>
+      <button type="button" data-action="mark-ready" data-order-id="${actual.id}" class="flex-1 min-w-[160px] bg-[#5b8c2a] hover:bg-[#6ba333] active:scale-[0.98] text-[#f4f4e6] font-black py-4 px-6 rounded-2xl text-lg transition shadow-lg cursor-pointer">
+        <i class="bi bi-check-lg mr-1"></i> LISTO (Espacio)
       </button>
     </div>
-    <p class="text-xs text-[#d6dec8]/60 mt-3">Oprime la tecla <strong>Espacio</strong> o el botón verde para pasar al siguiente pedido</p>
+    <p class="text-xs text-[#9cb08c] mt-3">Ticket habilitado desde que está pendiente por alistar • Oprime <strong>Espacio</strong> para marcar LISTO</p>
   `;
 
-  if (state.pedidoEnPantallaId !== actual.id) {
-    state.pedidoEnPantallaId = actual.id;
-    if (state.ultimoPedidoAnunciadoId !== actual.id) {
-      state.ultimoPedidoAnunciadoId = actual.id;
-      anunciarPedidoEnVozAlta(actual);
-    }
+  state.pedidoEnPantallaId = actual.id;
+  const esVentaTotalPendientePorAnunciar = inventarioAgotado() && state.avisoVentaTotalMostrado && !(document.getElementById('soldOutModal') && !document.getElementById('soldOutModal').classList.contains('hidden'));
+  if (esVistaCocinaActiva() && state.ultimoPedidoAnunciadoId !== actual.id && !esVentaTotalPendientePorAnunciar) {
+    state.ultimoPedidoAnunciadoId = actual.id;
+    anunciarPedidoEnVozAlta(actual);
   }
 }
 
 function marcarPedidoListo(id) {
   const pedido = state.pedidos.find((p) => p.id === id);
-  if (pedido && !pedido.listoEnCocina) {
+  if (pedido && pedido.estado !== 'Cancelado' && !pedido.listoEnCocina) {
     pedido.listoEnCocina = true;
+    if (state.ultimoPedidoAnunciadoId === pedido.id) {
+      state.ultimoPedidoAnunciadoId = null;
+    }
     guardarHistorialLocal();
     actualizarPedidoFirebase(pedido.id, { listoEnCocina: true });
-    mostrarToast(`✅ Pedido ${pedido.id} marcado como LISTO.`, 'success', 2500);
+    mostrarToast(`✅ Pedido ${pedido.id} marcado como LISTO para reparto.`, 'success', 2500);
     actualizarTodasLasVistas();
   }
 }
 
 // =========================================================================
-// VISTA 3: DOMICILIARIO
+// TABLA COMPACTA DE PEDIDOS
 // =========================================================================
+function renderizarTablaSheets() {
+  if (!dom.sheetsTableBody) return;
+
+  sincronizarControlesFiltroJornada();
+  const termino = (state.busquedaHistorial || '').trim().toLowerCase();
+
+  const pedidosVisibles = obtenerPedidosFiltrados()
+    .filter((p) => {
+      if (!termino) return true;
+      const textoBuscable = [
+        p.id, p.fecha, p.cliente, p.domi, p.direccion, p.telefono,
+        p.estado, p.medioPago, p.estadoCompra, p.obs, p.motivoCancelacion
+      ].join(' ').toLowerCase();
+      return textoBuscable.includes(termino);
+    })
+    .sort((a, b) => {
+      const peso = (pedido) => (esPedidoEnRutaOAsignado(pedido) ? 0 : 1);
+      return peso(a) - peso(b);
+    });
+
+  renderizarDetallePedidoSeleccionado();
+
+  if (pedidosVisibles.length === 0) {
+    dom.sheetsTableBody.innerHTML = `
+      <tr>
+        <td colspan="10" class="py-8 text-center text-[#b8c4ab] font-semibold">
+          No hay registros que coincidan con el filtro o la búsqueda.
+        </td>
+      </tr>
+    `;
+    return;
+  }
+
+  dom.sheetsTableBody.innerHTML = pedidosVisibles.map((p) => {
+    const estadoClase = obtenerClaseEstadoPedido(p.estado);
+    const esSeleccionado = state.pedidoSeleccionadoId === p.id;
+    const esEnReparto = esPedidoEnRutaOAsignado(p);
+
+    return `
+      <tr data-select-order-id="${p.id}" class="cursor-pointer hover:bg-[#1c3b13]/65 transition ${esSeleccionado ? 'order-row--selected' : ''} ${esEnReparto ? 'bg-[#e5c100]/10' : ''} ${p.estado === 'Cancelado' ? 'opacity-70' : ''}">
+        <td class="py-2.5 px-3 font-black text-[#e5c100]">${escapeHtml(p.id)}</td>
+        <td class="py-2.5 px-3 font-bold text-white">${escapeHtml(p.cliente)}</td>
+        <td class="py-2.5 px-3"><span class="status-badge ${estadoClase}">${escapeHtml(p.estado)}</span></td>
+        <td class="py-2.5 px-3 font-bold text-[#fde047]">${escapeHtml(p.domi || '-')}</td>
+        <td class="py-2.5 px-3 text-center font-bold">${p.cerdo}</td>
+        <td class="py-2.5 px-3 text-center font-bold">${p.pollo}</td>
+        <td class="py-2.5 px-3 text-center font-bold">${p.mixto}</td>
+        <td class="py-2.5 px-3 text-center font-black text-[#e5c100]">${p.totalPasteles}</td>
+        <td class="py-2.5 px-3 text-[#d7decb] table-dir-cell" title="${escapeHtml(p.direccion)}">${escapeHtml(p.direccion)}</td>
+        <td class="py-2.5 px-3 font-black text-[#a7e068]">${formatMoney(p.valor)}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+// =========================================================================
+// VISTA 3: COSTOS OPERATIVOS Y GASTOS OPERACIONALES
+// =========================================================================
+function registrarCostoOperativo() {
+  const fechaISO = dom.costFecha.value || obtenerFechaHoyISO();
+  const categoria = dom.costCategoria.value;
+  const item = dom.costItem.value.trim();
+  const valor = nonNegInt(dom.costValor.value);
+  const descripcion = dom.costDescripcion.value.trim();
+
+  if (!item || valor <= 0) {
+    mostrarToast('⚠️ Ingresa el ítem y un valor mayor a $0.', 'warning');
+    return;
+  }
+
+  const nuevoCosto = {
+    id: `CST-${String(state.secuenciaCosto++).padStart(3, '0')}`,
+    fechaISO,
+    fecha: obtenerFechaFormateada(fechaISO),
+    categoria,
+    item,
+    valor,
+    descripcion
+  };
+
+  if (!state.firebaseReady) {
+    state.costos.push(nuevoCosto);
+  }
+  guardarHistorialLocal();
+  guardarCostoFirebase(nuevoCosto);
+  dom.costItem.value = '';
+  dom.costValor.value = '';
+  dom.costDescripcion.value = '';
+  actualizarBarraInventario();
+  actualizarTodasLasVistas();
+  mostrarToast(`✅ Costo registrado: ${item} (${formatMoney(valor)}).`, 'success');
+}
+
+function eliminarCostoOperativo(costId) {
+  state.costos = state.costos.filter((c) => c.id !== costId);
+  guardarHistorialLocal();
+  eliminarCostoFirebase(costId);
+  actualizarBarraInventario();
+  actualizarTodasLasVistas();
+  mostrarToast('🗑️ Registro de costo eliminado.', 'info');
+}
+
+function renderizarCostos() {
+  if (!dom.costsTableBody) return;
+  const lista = obtenerCostosFiltrados();
+  const total = obtenerCostoTotalOperativo(lista);
+
+  if (dom.costosTotalDisplay) {
+    dom.costosTotalDisplay.textContent = formatMoney(total);
+  }
+
+  if (lista.length === 0) {
+    dom.costsTableBody.innerHTML = `
+      <tr>
+        <td colspan="6" class="py-8 text-center text-[#b8c4ab] font-semibold">
+          No hay costos ni gastos registrados en el período seleccionado${state.costoBaseReferencia > 0 ? ` (Costo base referencia: ${formatMoney(state.costoBaseReferencia)})` : ''}.
+        </td>
+      </tr>
+    `;
+    return;
+  }
+
+  dom.costsTableBody.innerHTML = lista.map((c) => `
+    <tr class="hover:bg-[#1c3b13]/55 transition">
+      <td class="py-2.5 px-3 text-[#d7decb] font-semibold">${escapeHtml(c.fecha)}</td>
+      <td class="py-2.5 px-3 font-bold text-[#e5c100]">${escapeHtml(c.categoria)}</td>
+      <td class="py-2.5 px-3 font-bold text-white">${escapeHtml(c.item)}</td>
+      <td class="py-2.5 px-3 font-black text-red-300">${formatMoney(c.valor)}</td>
+      <td class="py-2.5 px-3 text-[#b8c4ab]">${escapeHtml(c.descripcion || '-')}</td>
+      <td class="py-2.5 px-3 text-center">
+        <button type="button" data-action="delete-cost" data-cost-id="${c.id}" class="bg-red-950/80 hover:bg-red-800 text-red-200 border border-red-500/40 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer">
+          Eliminar
+        </button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+// =========================================================================
+// VISTA 4: BALANCE FINANCIERO, ESTADO DE RESULTADOS Y CUADRE DE CAJA
+// =========================================================================
+function sumarRecaudo(listaPedidos, medioPago, estadoCompra) {
+  return pedidosValidos(listaPedidos)
+    .filter((p) => p.medioPago === medioPago && p.estadoCompra === estadoCompra)
+    .reduce((acc, p) => acc + p.valor, 0);
+}
+
+function calcularMetricasBalance(listaPedidos) {
+  const validos = pedidosValidos(listaPedidos);
+  const costoTotal = obtenerCostoTotalOperativo(obtenerCostosFiltrados());
+  const vendidos = totalPastelesVendidos(validos);
+  const ventasPasteles = validos.reduce(
+    (acc, p) => acc + (p.totalPasteles * obtenerPrecioPastelPedido(p)),
+    0
+  );
+  const totalDomicilios = validos.reduce((acc, p) => acc + (p.domicilioValor || 0), 0);
+  const totalGeneral = ventasPasteles + totalDomicilios;
+
+  const totalEfectivo = sumarRecaudo(validos, 'Efectivo', 'Pagado');
+  const totalTransferencia = sumarRecaudo(validos, 'Transferencia', 'Pagado');
+  const totalDebe = validos
+    .filter((p) => p.estadoCompra === 'Debe')
+    .reduce((acc, p) => acc + p.valor, 0);
+
+  const pagados = validos.filter((p) => p.estadoCompra === 'Pagado');
+  const domiciliosCobrados = pagados.reduce((acc, p) => acc + (p.domicilioValor || 0), 0);
+  const ventasCobradasSinDomi = pagados.reduce(
+    (acc, p) => acc + (p.totalPasteles * obtenerPrecioPastelPedido(p)),
+    0
+  );
+  const pastelesDebe = validos
+    .filter((p) => p.estadoCompra === 'Debe')
+    .reduce((acc, p) => acc + p.totalPasteles, 0);
+
+  const utilidadNetaCobrada = (ventasCobradasSinDomi + domiciliosCobrados) - costoTotal;
+  const utilidadNetaTotal = totalGeneral - costoTotal;
+  const minimo = minimoPastelesEquilibrio();
+
+  const cuadresDomi = REPARTIDORES.map((nombre) => {
+    const baseInicial = state.basesDomiciliarios[nombre] || 0;
+    const pedidosDomi = validos.filter((p) => p.domi === nombre);
+    const entregadosDomi = pedidosDomi.filter((p) => p.estado === 'Entregado');
+    const enRutaDomi = pedidosDomi.filter((p) => p.estado === 'En reparto');
+    const asignadosDomi = pedidosDomi.filter((p) => p.estado === 'Asignado');
+    const efectivoCobrado = sumarRecaudo(entregadosDomi, 'Efectivo', 'Pagado');
+    const transferenciaCobrada = sumarRecaudo(entregadosDomi, 'Transferencia', 'Pagado');
+    const debeEntregado = entregadosDomi
+      .filter((p) => p.estadoCompra === 'Debe')
+      .reduce((acc, p) => acc + p.valor, 0);
+    return {
+      nombre,
+      baseInicial,
+      entregadosCount: entregadosDomi.length,
+      enRutaCount: enRutaDomi.length,
+      asignadosCount: asignadosDomi.length,
+      efectivoCobrado,
+      transferenciaCobrada,
+      debeEntregado,
+      totalEfectivoEntregar: baseInicial + efectivoCobrado
+    };
+  });
+
+  return {
+    vendidos,
+    ventasPasteles,
+    totalDomicilios,
+    totalGeneral,
+    costoTotal,
+    ventasCobradasSinDomi,
+    domiciliosCobrados,
+    pastelesDebe,
+    utilidadNetaCobrada,
+    utilidadNetaTotal,
+    minimo,
+    totalEfectivo,
+    totalTransferencia,
+    totalDebe,
+    cuadresDomi
+  };
+}
+
+function renderizarEstadoResultados(m) {
+  if (!dom.estadoResultadosBody) return;
+
+  const formatoConSigno = (monto) => {
+    const absFmt = formatMoney(Math.abs(monto));
+    return monto < 0 ? `- ${absFmt}` : absFmt;
+  };
+
+  dom.estadoResultadosBody.innerHTML = `
+    <div class="flex justify-between items-center py-1 text-[#f4f4e6]">
+      <span>Ventas (Efectivo / Transferencias Pagadas)</span>
+      <span class="font-extrabold">${formatMoney(m.ventasCobradasSinDomi)}</span>
+    </div>
+
+    <div class="flex justify-between items-center py-1 text-[#c4d0b8]">
+      <span>(+) Domicilios (Pagados)</span>
+      <span class="font-extrabold text-[#f4f4e6]">+ ${formatMoney(m.domiciliosCobrados)}</span>
+    </div>
+
+    <div class="flex justify-between items-center py-1 text-red-300">
+      <span>(-) Costos de Producción y Operación</span>
+      <span class="font-extrabold">- ${formatMoney(m.costoTotal)}</span>
+    </div>
+
+    <div class="flex justify-between items-center py-2.5 px-3.5 rounded-xl bg-[#12260d] border border-[#284715]">
+      <span class="text-base font-black text-white">(=) Utilidad Neta (Sin contar Debe)</span>
+      <span class="text-lg font-black ${m.utilidadNetaCobrada >= 0 ? 'text-[#a7e068]' : 'text-red-300'}">${formatoConSigno(m.utilidadNetaCobrada)}</span>
+    </div>
+
+    <div class="flex justify-between items-center pt-2 text-xs sm:text-sm text-[#e5c100]">
+      <span>(=) Utilidad Neta Proyectada (Contando Todo / Inc. ${formatMoney(m.totalDebe)} en Debe)</span>
+      <span class="font-black">${formatoConSigno(m.utilidadNetaTotal)}</span>
+    </div>
+  `;
+}
+
+function renderizarBalance() {
+  if (!dom.balVentasPasteles) return;
+
+  sincronizarControlesFiltroJornada();
+  const listaActiva = obtenerPedidosFiltrados();
+  const m = calcularMetricasBalance(listaActiva);
+
+  const etiquetaScope =
+    state.filtroHistorialModo === 'todo' ? 'Todo el historial acumulado' :
+    state.filtroHistorialModo === 'fecha' ? `Fecha filtrada: ${obtenerFechaFormateada(state.filtroHistorialFecha)}` :
+    `Jornada de hoy (${obtenerFechaFormateada(obtenerFechaHoyISO())})`;
+
+  dom.balScopeSubtitle.textContent = `${etiquetaScope} • Cruce en tiempo real de ventas, costos operativos, efectivo y transferencias.`;
+
+  dom.balVentasPasteles.textContent = formatMoney(m.ventasPasteles);
+  dom.balDetallePasteles.textContent = `${m.vendidos} pasteles vendidos`;
+
+  dom.balCostoProduccion.textContent = formatMoney(m.costoTotal);
+  dom.balPuntoEquilibrioInfo.textContent = `Meta equilibrio: ${m.minimo} pasteles`;
+
+  dom.balUtilidadNeta.textContent = `${m.utilidadNetaCobrada < 0 ? '-' : ''}${formatMoney(Math.abs(m.utilidadNetaCobrada))}`;
+  if (m.utilidadNetaCobrada >= 0) {
+    dom.balUtilidadNeta.className = 'text-2xl font-black text-[#a7e068] mt-1 block';
+    dom.balCardUtilidad.className = 'candelaria-surface border-2 border-[#a7e068]/70 rounded-2xl p-4';
+    dom.balEstadoUtilidad.className = 'text-xs font-bold text-[#c7f08c] mt-1 block';
+    dom.balEstadoUtilidad.textContent = '✅ Costos cubiertos con recaudo';
+  } else {
+    dom.balUtilidadNeta.className = 'text-2xl font-black text-[#e5c100] mt-1 block';
+    dom.balCardUtilidad.className = 'candelaria-surface border-2 rounded-2xl p-4';
+    dom.balEstadoUtilidad.className = 'text-xs font-bold text-[#e5c100] mt-1 block';
+    dom.balEstadoUtilidad.textContent = `Faltan ${Math.max(0, m.minimo - m.vendidos)} pasteles para cubrir costos`;
+  }
+
+  dom.balTotalGeneral.textContent = formatMoney(m.totalGeneral);
+  dom.balTotalDomicilios.textContent = `Domicilios: ${formatMoney(m.totalDomicilios)} | Debe: ${formatMoney(m.totalDebe)}`;
+
+  renderizarEstadoResultados(m);
+
+  dom.balTotalEfectivo.textContent = formatMoney(m.totalEfectivo);
+  dom.balTotalTransferencia.textContent = formatMoney(m.totalTransferencia);
+  dom.balTotalDebe.textContent = formatMoney(m.totalDebe);
+
+  dom.balDriversGrid.innerHTML = m.cuadresDomi.map((d) => `
+    <div class="candelaria-surface rounded-2xl p-5 space-y-3">
+      <div class="flex items-center justify-between border-b border-[#2b4d16]/80 pb-3">
+        <div class="flex items-center gap-2.5">
+          <span class="text-2xl">${d.nombre === 'Mateo' ? '🧢' : '🪖'}</span>
+          <div>
+            <h4 class="text-lg font-black text-white">${d.nombre}</h4>
+            <span class="text-xs text-[#b8c4ab]">${d.entregadosCount} entregados • ${d.enRutaCount} en reparto • ${d.asignadosCount} asignados</span>
+          </div>
+        </div>
+        <span class="candelaria-btn-secondary text-[#e5c100] text-xs font-bold px-3 py-1 rounded-full">
+          Base: ${formatMoney(d.baseInicial)}
+        </span>
+      </div>
+
+      <div class="space-y-2 text-sm">
+        <div class="flex justify-between text-[#d7decb]">
+          <span>Base inicial entregada:</span>
+          <span class="font-bold">${formatMoney(d.baseInicial)}</span>
+        </div>
+        <div class="flex justify-between text-[#c7f08c]">
+          <span>+ Cobrado en Efectivo:</span>
+          <span class="font-bold">${formatMoney(d.efectivoCobrado)}</span>
+        </div>
+        <div class="flex justify-between text-sky-300">
+          <span>Cobrado por Transferencia:</span>
+          <span class="font-bold">${formatMoney(d.transferenciaCobrada)}</span>
+        </div>
+        <div class="pt-2 border-t border-[#2b4d16]/80 flex justify-between items-center">
+          <span class="font-extrabold text-[#f4f4e6]">💵 Total Efectivo a Entregar en Caja:</span>
+          <span class="text-lg font-black text-[#a7e068]">${formatMoney(d.totalEfectivoEntregar)}</span>
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
+// =========================================================================
+// VISTA 5 Y 6: DOMICILIARIO
+// =========================================================================
+function alternarExpansionPedidoDomi(id) {
+  const idx = state.pedidosExpandidosDomi.indexOf(id);
+  if (idx >= 0) {
+    state.pedidosExpandidosDomi.splice(idx, 1);
+  } else {
+    state.pedidosExpandidosDomi.push(id);
+  }
+  renderizarDomiciliario();
+}
+
+function alternarEstadoVoyPedidoDomi(id) {
+  const pedido = state.pedidos.find((p) => p.id === id && esPedidoEnRutaOAsignado(p));
+  if (!pedido) return;
+
+  if (!pedido.enCamino) {
+    const cambios = { enCamino: true, estado: 'En reparto' };
+    Object.assign(pedido, cambios);
+    guardarHistorialLocal();
+    actualizarPedidoFirebase(pedido.id, cambios);
+    mostrarToast(`🛵 Pedido ${pedido.id} en estado En reparto.`, 'success', 2200);
+  } else {
+    const cambios = { enCamino: false, estado: 'Asignado' };
+    Object.assign(pedido, cambios);
+    guardarHistorialLocal();
+    actualizarPedidoFirebase(pedido.id, cambios);
+    mostrarToast(`↩️ Pedido ${pedido.id} devuelto a Asignado.`, 'info', 2200);
+  }
+  renderizarDomiciliario();
+}
+
+function renderizarItemAcordeonDomi(p, esEnReparto) {
+  const expandido = state.pedidosExpandidosDomi.includes(p.id);
+  const telLimpio = p.telefono.replace(/\D/g, '');
+  const telWhatsApp = telLimpio.startsWith('57') ? telLimpio : `57${telLimpio}`;
+  const msgTexto = `Hola ${p.cliente}👋🏻
+  
+  Soy el domiciliario de Candelaria Sabor & sazon. Ya voy en camino con tu pedido de pasteles hacia:
+  
+  ${p.direccion} 
+  
+  Agradecemos tu espera 🙏🏻`;
+  const msgWa = encodeURIComponent(msgTexto);
+
+  const botonVoyOUnNo = esEnReparto
+    ? `<button type="button" data-action="toggle-voy-domi" data-order-id="${p.id}" class="bg-slate-700 hover:bg-slate-600 text-white font-black py-2.5 px-4 rounded-xl text-sm transition cursor-pointer shrink-0">
+         Aún no
+       </button>`
+    : `<button type="button" data-action="toggle-voy-domi" data-order-id="${p.id}" class="bg-blue-600 hover:bg-blue-500 text-white font-black py-2.5 px-5 rounded-xl text-sm transition cursor-pointer shrink-0 shadow">
+         Voy
+       </button>`;
+
+  const bloqueEntrega = esEnReparto
+    ? `<div class="flex flex-wrap items-center gap-2">
+         <select id="pagoDomi-${p.id}" aria-label="Medio de pago al entregar" class="candelaria-input rounded-xl px-3 py-2.5 text-sm font-bold focus:outline-none">
+           <option value="Efectivo" ${p.medioPago === 'Efectivo' ? 'selected' : ''}>💵 Efectivo</option>
+           <option value="Transferencia" ${p.medioPago === 'Transferencia' ? 'selected' : ''}>🏦 Transferencia</option>
+         </select>
+
+         <select id="estadoCompraDomi-${p.id}" aria-label="Estado de pago al entregar" class="candelaria-input rounded-xl px-3 py-2.5 text-sm font-bold focus:outline-none">
+           <option value="Pagado" ${p.estadoCompra === 'Pagado' ? 'selected' : ''}>✅ Pagado</option>
+           <option value="Debe" ${p.estadoCompra === 'Debe' ? 'selected' : ''}>⏳ Debe</option>
+         </select>
+
+         <button type="button" data-action="mark-delivered" data-order-id="${p.id}" class="bg-[#5b8c2a] hover:bg-[#6ba333] text-[#f4f4e6] font-black py-2.5 px-4 rounded-xl text-sm transition cursor-pointer">
+           <i class="bi bi-check-lg mr-1"></i> Entregado
+         </button>
+       </div>`
+    : `<span class="text-xs font-bold text-blue-300 bg-blue-500/15 border border-blue-400/35 px-3 py-2 rounded-xl">
+         Estado: Asignado • Pulsa "Voy" para pasar a En reparto
+       </span>`;
+
+  return `
+    <div class="candelaria-card border-2 ${esEnReparto ? 'border-blue-500/65' : 'border-[#284715]'} rounded-2xl overflow-hidden shadow-lg">
+      <div class="p-4 flex items-center justify-between gap-3">
+        <div
+          data-toggle-domi-order="${p.id}"
+          class="flex-1 min-w-0 cursor-pointer select-none"
+          title="Clic para expandir o contraer detalles"
+        >
+          <div class="flex items-center gap-2 mb-1">
+            <span class="candelaria-btn-primary text-[11px] font-black px-2 py-0.5 rounded">#${escapeHtml(p.id)}</span>
+            <span class="status-badge ${obtenerClaseEstadoPedido(p.estado)}">${escapeHtml(p.estado)}</span>
+            <i class="bi ${expandido ? 'bi-chevron-up' : 'bi-chevron-down'} text-xs text-[#c4d0b8]"></i>
+          </div>
+          <div class="text-base sm:text-lg font-extrabold text-[#e7edd9] truncate">${escapeHtml(p.cliente)}</div>
+          <div class="text-lg sm:text-2xl font-black text-white leading-snug mt-1 break-words">📍 ${escapeHtml(p.direccion)}</div>
+        </div>
+
+        <div class="shrink-0 flex flex-col items-end gap-2">
+          <div class="text-right">
+            <span class="block text-[10px] font-extrabold uppercase tracking-wider text-[#b8c4ab]">A cobrar</span>
+            <span class="text-xl sm:text-2xl font-black text-[#a7e068] tabular-nums">${formatMoney(p.valor)}</span>
+          </div>
+          ${botonVoyOUnNo}
+        </div>
+      </div>
+
+      ${expandido ? `
+        <div class="px-4 pb-4 pt-2 border-t border-[#2b4d16]/80 space-y-3.5 bg-[#091506]/60">
+          <div class="candelaria-surface rounded-xl p-3 text-sm flex flex-wrap items-center justify-between gap-2 font-bold text-[#f4f4e6]">
+            <div class="flex flex-wrap gap-3">
+              ${p.pollo > 0 ? `<span>🐔 ${p.pollo} Pollo</span>` : ''}
+              ${p.cerdo > 0 ? `<span>🐷 ${p.cerdo} Cerdo</span>` : ''}
+              ${p.mixto > 0 ? `<span>🍖🍗 ${p.mixto} Mixto</span>` : ''}
+              ${p.domicilioValor > 0 ? `<span class="text-[#b8c4ab]">(Domi: ${formatMoney(p.domicilioValor)})</span>` : ''}
+            </div>
+            <span class="text-xs font-extrabold ${p.estadoCompra === 'Pagado' ? 'text-[#a7e068]' : 'text-[#e5c100]'}">
+              ${escapeHtml(p.estadoCompra)} • ${escapeHtml(p.medioPago)}
+            </span>
+          </div>
+
+          ${p.obs ? `<p class="text-xs bg-[#e5c100]/15 border border-[#e5c100]/40 text-[#fef08a] px-3 py-2 rounded-lg">⚠️ ${escapeHtml(p.obs)}</p>` : ''}
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <a href="tel:${telLimpio}" class="candelaria-btn-secondary font-bold py-2.5 px-3 rounded-xl text-sm text-center transition flex items-center justify-center gap-1.5">
+              <i class="bi bi-telephone-fill"></i> <span>Llamar (${escapeHtml(p.telefono)})</span>
+            </a>
+            <a href="https://wa.me/${telWhatsApp}?text=${msgWa}" target="_blank" rel="noopener noreferrer" class="bg-[#4e7a27]/35 hover:bg-[#4e7a27]/50 border border-[#6f9b32]/60 text-[#dff5c7] font-bold py-2.5 px-3 rounded-xl text-sm text-center transition flex items-center justify-center gap-1.5">
+              <i class="bi bi-whatsapp"></i> <span>WhatsApp</span>
+            </a>
+          </div>
+
+          <div class="pt-3 border-t border-[#2b4d16]/80 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+            <button type="button" data-action="request-return-queue" data-order-id="${p.id}" class="candelaria-btn-secondary hover:bg-red-950/70 hover:text-red-300 font-bold py-2.5 px-3.5 rounded-xl text-xs transition cursor-pointer">
+              <i class="bi bi-arrow-counterclockwise mr-1"></i> Quitar y poner en cola
+            </button>
+
+            ${bloqueEntrega}
+          </div>
+        </div>
+      ` : ''}
+    </div>
+  `;
+}
+
 function seleccionarDomiciliario(nombre) {
   state.domiciliarioActivo = nombre;
   dom.driverLogin.classList.add('hidden');
   dom.driverPanel.classList.remove('hidden');
   dom.driverNameTitle.textContent = nombre;
-  const misRepartos = state.pedidos.filter((p) => p.domi === nombre && p.estado !== 'Entregado' && p.estado !== 'Cancelado');
-  cambiarSubVistaDomi(misRepartos.length > 0 ? 'reparto' : 'disponibles');
+  cambiarSubVistaDomi('disponibles');
   renderizarDomiciliario();
 }
 
 function cambiarSubVistaDomi(subvista) {
   state.subVistaDomiActual = subvista;
   const esReparto = subvista === 'reparto';
+  const esDisponibles = subvista === 'disponibles';
 
   dom.driverSubViewReparto.classList.toggle('hidden', !esReparto);
-  dom.driverSubViewDisponibles.classList.toggle('hidden', esReparto);
+  dom.driverSubViewDisponibles.classList.toggle('hidden', !esDisponibles);
 
   dom.tabDomiReparto.className = esReparto
-    ? 'bg-[#26631d] text-white border border-emerald-300/40 font-extrabold py-3 px-4 rounded-xl text-sm sm:text-base transition cursor-pointer flex items-center justify-center gap-2 shadow'
-    : 'bg-[#10320b] hover:bg-[#1a4712] text-[#d6dec8] font-bold py-3 px-4 rounded-xl text-sm sm:text-base transition cursor-pointer flex items-center justify-center gap-2';
+    ? 'bg-[#5b8c2a] text-[#f4f4e6] font-extrabold py-3 px-4 rounded-xl text-sm transition cursor-pointer flex items-center justify-center gap-2 shadow'
+    : 'candelaria-btn-secondary font-bold py-3 px-4 rounded-xl text-sm transition cursor-pointer flex items-center justify-center gap-2';
 
-  dom.tabDomiDisponibles.className = !esReparto
-    ? 'cc-gold-btn py-3 px-4 rounded-xl text-sm sm:text-base transition cursor-pointer flex items-center justify-center gap-2 shadow'
-    : 'bg-[#10320b] hover:bg-[#1a4712] text-[#d6dec8] font-bold py-3 px-4 rounded-xl text-sm sm:text-base transition cursor-pointer flex items-center justify-center gap-2';
+  dom.tabDomiDisponibles.className = esDisponibles
+    ? 'candelaria-btn-primary font-extrabold py-3 px-4 rounded-xl text-sm transition cursor-pointer flex items-center justify-center gap-2 shadow'
+    : 'candelaria-btn-secondary font-bold py-3 px-4 rounded-xl text-sm transition cursor-pointer flex items-center justify-center gap-2';
 }
 
 function solicitarCambioDomi() {
@@ -1360,6 +2382,7 @@ function cerrarModalConfirmacionDomi() {
 function confirmarCambioDomi() {
   cerrarModalConfirmacionDomi();
   state.domiciliarioActivo = null;
+  state.pedidosExpandidosDomi = [];
   dom.driverPanel.classList.add('hidden');
   dom.driverLogin.classList.remove('hidden');
   renderizarDomiciliario();
@@ -1368,32 +2391,22 @@ function confirmarCambioDomi() {
 function tomarPedidoParaReparto(id) {
   if (!state.domiciliarioActivo) return;
   const pedido = state.pedidos.find((p) => p.id === id);
-  if (pedido && pedido.estado === 'Pendiente' && !pedido.domi) {
-    pedido.domi = state.domiciliarioActivo;
-    pedido.estado = 'En reparto';
-    pedido.enCamino = false;
-    guardarHistorialLocal();
-    actualizarPedidoFirebase(pedido.id, {
-      domi: pedido.domi,
-      estado: pedido.estado,
-      enCamino: false
-    });
-    mostrarToast(`🛵 Pedido ${pedido.id} asignado a ${state.domiciliarioActivo}.`, 'success');
-    actualizarTodasLasVistas();
-  }
-}
+  if (!pedido || pedido.estado !== 'Pendiente' || pedido.domi) return;
 
-function alternarEnCamino(id) {
-  const pedido = state.pedidos.find((p) => p.id === id);
-  if (!pedido || pedido.estado === 'Entregado' || pedido.estado === 'Cancelado') return;
-  pedido.enCamino = !pedido.enCamino;
+  if (!pedido.listoEnCocina) {
+    mostrarToast('⏳ Este pedido aún está en cola de alistamiento. Solo puedes tomar pedidos LISTOS.', 'warning');
+    return;
+  }
+
+  const cambios = {
+    domi: state.domiciliarioActivo,
+    estado: 'Asignado',
+    enCamino: false
+  };
+  Object.assign(pedido, cambios);
   guardarHistorialLocal();
-  actualizarPedidoFirebase(pedido.id, { enCamino: pedido.enCamino });
-  mostrarToast(
-    pedido.enCamino ? `🚦 Pedido ${pedido.id} marcado EN CAMINO.` : `⏸️ Pedido ${pedido.id} pausado en reparto.`,
-    'info',
-    2500
-  );
+  actualizarPedidoFirebase(pedido.id, cambios);
+  mostrarToast(`✅ Pedido ${pedido.id} tomado y guardado como Asignado.`, 'success');
   actualizarTodasLasVistas();
 }
 
@@ -1412,18 +2425,17 @@ function confirmarDevolverACola() {
   if (!state.pedidoPendienteDevolverId) return;
   const pedido = state.pedidos.find((p) => p.id === state.pedidoPendienteDevolverId);
   if (pedido) {
-    pedido.domi = '';
-    pedido.estado = 'Pendiente';
-    pedido.enCamino = false;
-    pedido.listoEnCocina = false;
-    guardarHistorialLocal();
-    actualizarPedidoFirebase(pedido.id, {
+    const cambios = {
       domi: '',
       estado: 'Pendiente',
       enCamino: false,
-      listoEnCocina: false
-    });
-    mostrarToast(`↩️ Pedido ${pedido.id} devuelto a la cola.`, 'warning');
+      listoEnCocina: true
+    };
+    Object.assign(pedido, cambios);
+    state.pedidosExpandidosDomi = state.pedidosExpandidosDomi.filter((item) => item !== pedido.id);
+    guardarHistorialLocal();
+    actualizarPedidoFirebase(pedido.id, cambios);
+    mostrarToast(`↩️ Pedido ${pedido.id} quitado de reparto y disponible para tomar como LISTO.`, 'info');
   }
   cerrarModalDevolverCola();
   actualizarTodasLasVistas();
@@ -1431,467 +2443,184 @@ function confirmarDevolverACola() {
 
 function marcarPedidoEntregado(id) {
   const pedido = state.pedidos.find((p) => p.id === id);
-  if (!pedido) return;
+  if (!pedido || pedido.estado !== 'En reparto' || !pedido.enCamino) {
+    mostrarToast('⚠️ Primero marca "Voy" para pasar el pedido a En reparto.', 'warning');
+    return;
+  }
+
   const selectPago = document.getElementById(`pagoDomi-${id}`);
-  if (selectPago && selectPago.value) {
-    pedido.medioPago = selectPago.value;
-  }
-  pedido.estado = 'Entregado';
-  pedido.enCamino = false;
-  pedido.estadoCompra = 'Pagado';
-  guardarHistorialLocal();
-  actualizarPedidoFirebase(pedido.id, {
+  const selectEstadoCompra = document.getElementById(`estadoCompraDomi-${id}`);
+
+  const medioPago = (selectPago && selectPago.value) ? selectPago.value : pedido.medioPago;
+  const estadoCompra = (selectEstadoCompra && selectEstadoCompra.value) ? selectEstadoCompra.value : pedido.estadoCompra;
+
+  const cambios = {
+    medioPago,
+    estadoCompra,
     estado: 'Entregado',
-    enCamino: false,
-    estadoCompra: 'Pagado',
-    medioPago: pedido.medioPago
-  });
-  mostrarToast(`✅ Pedido ${pedido.id} marcado como ENTREGADO (${pedido.medioPago}).`, 'success');
-  actualizarTodasLasVistas();
-}
-
-function abrirModalCancelarPedido(id) {
-  if (state.usuarioActivo !== 'admin') {
-    mostrarToast('🔒 Solo Admin puede cancelar pedidos.', 'warning');
-    return;
-  }
-  const pedido = state.pedidos.find((p) => p.id === id);
-  if (!pedido || pedido.estado === 'Cancelado') return;
-  state.pedidoPendienteDevolverId = id;
-  if (dom.cancelOrderIdLabel) dom.cancelOrderIdLabel.textContent = `#${id}`;
-  if (dom.cancelOrderReasonInput) dom.cancelOrderReasonInput.value = '';
-  setModalVisible('cancelOrderModal', true);
-}
-
-function cerrarModalCancelarPedido() {
-  state.pedidoPendienteDevolverId = null;
-  setModalVisible('cancelOrderModal', false);
-}
-
-function confirmarCancelarPedido() {
-  if (!state.pedidoPendienteDevolverId) return;
-  const pedido = state.pedidos.find((p) => p.id === state.pedidoPendienteDevolverId);
-  if (!pedido) return;
-
-  const motivo = dom.cancelOrderReasonInput ? dom.cancelOrderReasonInput.value.trim() : '';
-  if (!motivo) {
-    mostrarToast('⚠️ Escribe el motivo de cancelación.', 'warning');
-    return;
-  }
-
-  SABORES.forEach((sabor) => {
-    state.inventario[sabor] = nonNegInt(state.inventario[sabor]) + nonNegInt(pedido[sabor]);
-  });
-
-  pedido.estado = 'Cancelado';
-  pedido.enCamino = false;
-  pedido.motivoCancelacion = motivo;
-
+    enCamino: false
+  };
+  Object.assign(pedido, cambios);
+  state.pedidosExpandidosDomi = state.pedidosExpandidosDomi.filter((item) => item !== pedido.id);
   guardarHistorialLocal();
-  sincronizarJornadaFirebase();
-  actualizarPedidoFirebase(pedido.id, {
-    estado: 'Cancelado',
-    enCamino: false,
-    motivoCancelacion: motivo
-  });
-  actualizarBarraInventario();
-  verificarVentaTotal();
-  cerrarModalCancelarPedido();
+  actualizarPedidoFirebase(pedido.id, cambios);
+  mostrarToast(`✅ Pedido ${pedido.id} ENTREGADO • ${pedido.estadoCompra} (${pedido.medioPago}).`, 'success');
   actualizarTodasLasVistas();
-  mostrarToast(`🛑 Pedido ${pedido.id} cancelado e inventario reintegrado.`, 'warning');
+}
+
+function renderizarCuadreDomiciliarioActivo() {
+  if (!dom.driverCashSummaryCard) return;
+
+  const m = calcularMetricasBalance(obtenerPedidosFiltrados());
+  const nombreObjetivo = state.domiciliarioActivo || 'Mateo';
+  const d = m.cuadresDomi.find((item) => item.nombre === nombreObjetivo) || m.cuadresDomi[0];
+  if (!d) return;
+
+  const selectorBotones = !state.domiciliarioActivo
+    ? `<div class="flex items-center gap-2">
+         ${REPARTIDORES.map((rep) => `
+           <button type="button" data-driver="${rep}" class="candelaria-btn-secondary px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer">
+             Ver ${rep}
+           </button>
+         `).join('')}
+       </div>`
+    : `<span class="candelaria-btn-secondary text-xs font-bold px-3 py-1.5 rounded-full">
+         ${d.entregadosCount} entregados • ${d.enRutaCount} en reparto • ${d.asignadosCount} asignados
+       </span>`;
+
+  dom.driverCashSummaryCard.innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#2b4d16]/80 pb-3">
+      <div>
+        <span class="text-xs uppercase font-bold text-[#b8c4ab] block">Cuadre de Caja en Tiempo Real</span>
+        <h3 class="text-2xl font-black text-[#e5c100]">${d.nombre}</h3>
+      </div>
+      ${selectorBotones}
+    </div>
+
+    <div class="space-y-2.5 text-sm">
+      <div class="flex justify-between text-[#d7decb]">
+        <span>Base inicial recibida:</span>
+        <span class="font-bold">${formatMoney(d.baseInicial)}</span>
+      </div>
+      <div class="flex justify-between text-[#c7f08c]">
+        <span>(+) Efectivo cobrado en entregas:</span>
+        <span class="font-bold">${formatMoney(d.efectivoCobrado)}</span>
+      </div>
+      <div class="flex justify-between text-sky-300">
+        <span>Transferencias cobradas (no van en efectivo):</span>
+        <span class="font-bold">${formatMoney(d.transferenciaCobrada)}</span>
+      </div>
+      <div class="flex justify-between text-[#fde047]">
+        <span>Pendiente por cobrar (Debe) en entregas:</span>
+        <span class="font-bold">${formatMoney(d.debeEntregado)}</span>
+      </div>
+      <div class="pt-3 border-t border-[#2b4d16]/80 flex justify-between items-center">
+        <span class="text-base font-black text-white">💵 Efectivo Total en Mano / a Entregar:</span>
+        <span class="text-2xl font-black text-[#a7e068]">${formatMoney(d.totalEfectivoEntregar)}</span>
+      </div>
+    </div>
+  `;
 }
 
 function renderizarDomiciliario() {
   REPARTIDORES.forEach((nombre) => {
     const badge = document.getElementById(`badge${nombre}`);
     if (badge) {
-      const enReparto = state.pedidos.filter((p) => p.domi === nombre && p.estado === 'En reparto').length;
-      badge.textContent = `${enReparto} en reparto`;
+      const asignadosTotal = state.pedidos.filter((p) => p.domi === nombre && esPedidoEnRutaOAsignado(p)).length;
+      badge.textContent = `${asignadosTotal} asignados`;
     }
   });
 
+  renderizarCuadreDomiciliarioActivo();
+
   if (!state.domiciliarioActivo) return;
 
-  const misPedidos = state.pedidos.filter((p) => p.domi === state.domiciliarioActivo && p.estado === 'En reparto');
+  const misPedidos = state.pedidos.filter((p) => p.domi === state.domiciliarioActivo && esPedidoEnRutaOAsignado(p));
+  const pedidosEnReparto = misPedidos.filter((p) => p.estado === 'En reparto' || Boolean(p.enCamino));
+  const pedidosAsignados = misPedidos.filter((p) => !(p.estado === 'En reparto' || Boolean(p.enCamino)));
+
   const disponibles = state.pedidos.filter((p) => p.estado === 'Pendiente' && !p.domi);
+  const disponiblesListos = disponibles.filter((p) => p.listoEnCocina);
 
   dom.countMisRepartos.textContent = misPedidos.length;
-  dom.countDisponiblesReparto.textContent = disponibles.length;
+  dom.countDisponiblesReparto.textContent = disponiblesListos.length;
 
-  if (misPedidos.length === 0) {
-    dom.driverActiveOrdersList.innerHTML = `
-      <div class="cc-surface rounded-2xl p-8 text-center">
-        <p class="text-[#f2f5e9] font-bold">No tienes pedidos asignados en reparto.</p>
-        <p class="text-xs text-[#d6dec8]/75 mt-1">Ve a la pestaña <strong>Disponibles para Tomar</strong> para seleccionar domicilios.</p>
+  if (dom.driverEnRepartoSection) {
+    dom.driverEnRepartoSection.innerHTML = `
+      <div class="flex items-center justify-between border-b border-blue-500/35 pb-2">
+        <h3 class="text-base sm:text-lg font-black text-blue-300 flex items-center gap-2">
+          <i class="bi bi-send-check-fill"></i>
+          <span>En reparto</span>
+        </h3>
+        <span class="bg-blue-500/20 text-blue-200 border border-blue-400/40 text-xs font-extrabold px-2.5 py-0.5 rounded-full">
+          ${pedidosEnReparto.length}
+        </span>
       </div>
+      ${pedidosEnReparto.length > 0
+        ? `<div class="space-y-3">${pedidosEnReparto.map((p) => renderizarItemAcordeonDomi(p, true)).join('')}</div>`
+        : `<div class="candelaria-surface rounded-xl p-4 text-xs text-[#b8c4ab] text-center">No tienes pedidos marcados como "Voy" en reparto.</div>`
+      }
     `;
-  } else {
-    dom.driverActiveOrdersList.innerHTML = misPedidos.map((p) => {
-      const telLimpio = p.telefono.replace(/\D/g, '');
-      const telWhatsApp = telLimpio.startsWith('57') ? telLimpio : `57${telLimpio}`;
-      const msgWa = encodeURIComponent(`Hola ${p.cliente}, soy ${state.domiciliarioActivo} de los pasteles. Voy en camino con tu pedido #${p.id} hacia ${p.direccion}.`);
+  }
 
-      return `
-        <div class="cc-surface border-2 ${p.enCamino ? 'border-sky-400' : 'border-[#c88719]/60'} rounded-2xl p-5 shadow-lg space-y-4">
-          <div class="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="cc-gold-btn text-xs px-2.5 py-0.5 rounded-md">#${escapeHtml(p.id)}</span>
-                <span class="text-xs font-bold ${p.listoEnCocina ? 'text-emerald-300' : 'text-[#e5a93c]'}">
-                  ${p.listoEnCocina ? '✅ Listo en cocina' : '⏳ Alistando en cocina'}
-                </span>
-                ${p.enCamino ? '<span class="bg-sky-500/20 text-sky-200 border border-sky-400/40 text-xs font-extrabold px-2.5 py-0.5 rounded-full">🚦 En camino</span>' : ''}
-                ${p.descuentoFamiliar ? '<span class="bg-amber-500/20 text-amber-200 border border-amber-400/40 text-xs font-extrabold px-2 py-0.5 rounded-full">Familiar $18k</span>' : ''}
-              </div>
-              <h3 class="text-xl font-black text-white mt-1">${escapeHtml(p.cliente)}</h3>
-              <p class="text-sm text-[#d6dec8]">📍 ${escapeHtml(p.direccion)}</p>
-            </div>
-            <div class="text-right">
-              <span class="text-xs text-[#d6dec8]/75 block">Total a Cobrar</span>
-              <span class="text-2xl font-black text-emerald-300">${formatMoney(p.valor)}</span>
-              <span class="text-xs font-bold block ${p.estadoCompra === 'Pagado' ? 'text-emerald-300' : 'text-[#e5a93c]'}">${escapeHtml(p.estadoCompra)}</span>
-            </div>
-          </div>
-
-          <div class="cc-subsurface rounded-xl p-3 text-sm flex flex-wrap gap-3 font-bold text-[#f2f5e9]">
-            ${p.pollo > 0 ? `<span>🐔 ${p.pollo} Pollo</span>` : ''}
-            ${p.cerdo > 0 ? `<span>🐷 ${p.cerdo} Cerdo</span>` : ''}
-            ${p.mixto > 0 ? `<span>🍖🍗 ${p.mixto} Mixto</span>` : ''}
-            ${p.domicilioValor > 0 ? `<span class="text-[#d6dec8]/75">(Domi: ${formatMoney(p.domicilioValor)})</span>` : ''}
-          </div>
-
-          ${p.obs ? `<p class="text-xs bg-[#c88719]/20 border border-[#c88719]/40 text-[#fde68a] px-3 py-2 rounded-lg">⚠️ ${escapeHtml(p.obs)}</p>` : ''}
-
-          <div class="grid grid-cols-3 gap-2">
-            <a href="tel:${escapeHtml(telLimpio)}" class="bg-[#10320b] hover:bg-[#1a4712] text-[#f2f5e9] font-bold py-2.5 px-3 rounded-xl text-xs sm:text-sm text-center transition flex items-center justify-center gap-1.5">
-              <span>📞</span> <span>Llamar</span>
-            </a>
-            <a href="https://wa.me/${escapeHtml(telWhatsApp)}?text=${msgWa}" target="_blank" rel="noopener noreferrer" class="bg-[#26631d]/40 hover:bg-[#26631d]/60 border border-emerald-400/40 text-emerald-200 font-bold py-2.5 px-3 rounded-xl text-xs sm:text-sm text-center transition flex items-center justify-center gap-1.5">
-              <span>💬</span> <span>WhatsApp</span>
-            </a>
-            <button type="button" data-action="toggle-en-camino" data-order-id="${escapeHtml(p.id)}" class="${p.enCamino ? 'bg-sky-500 text-slate-950' : 'bg-[#10320b] hover:bg-[#1a4712] text-sky-300 border border-sky-400/35'} font-extrabold py-2.5 px-3 rounded-xl text-xs sm:text-sm transition cursor-pointer">
-              ${p.enCamino ? '✅ En camino' : '🚦 En camino'}
-            </button>
-          </div>
-
-          <div class="pt-3 border-t border-[#f2f5e9]/15 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-            <button type="button" data-action="request-return-queue" data-order-id="${escapeHtml(p.id)}" class="bg-[#10320b] hover:bg-red-950/80 hover:text-red-200 border border-[#f2f5e9]/15 text-[#d6dec8] font-bold py-2.5 px-3.5 rounded-xl text-xs transition cursor-pointer">
-              ↩️ Quitar y poner en cola
-            </button>
-
-            <div class="flex items-center gap-2">
-              <select id="pagoDomi-${escapeHtml(p.id)}" class="cc-field rounded-xl px-3 py-2.5 text-sm font-bold">
-                <option value="Efectivo" ${p.medioPago === 'Efectivo' ? 'selected' : ''}>💵 Efectivo</option>
-                <option value="Transferencia" ${p.medioPago === 'Transferencia' ? 'selected' : ''}>🏦 Transferencia</option>
-              </select>
-              <button type="button" data-action="mark-delivered" data-order-id="${escapeHtml(p.id)}" class="bg-emerald-500 hover:bg-emerald-400 text-[#071b06] font-black py-2.5 px-4 rounded-xl text-sm transition cursor-pointer">
-                ✅ Entregado
-              </button>
-            </div>
-          </div>
-        </div>
-      `;
-    }).join('');
+  if (dom.driverAsignadosSection) {
+    dom.driverAsignadosSection.innerHTML = `
+      <div class="flex items-center justify-between border-b border-[#6f9b32]/35 pb-2">
+        <h3 class="text-base sm:text-lg font-black text-[#e5c100] flex items-center gap-2">
+          <i class="bi bi-card-checklist"></i>
+          <span>Asignados</span>
+        </h3>
+        <span class="bg-[#e5c100]/15 text-[#e5c100] border border-[#e5c100]/40 text-xs font-extrabold px-2.5 py-0.5 rounded-full">
+          ${pedidosAsignados.length}
+        </span>
+      </div>
+      ${pedidosAsignados.length > 0
+        ? `<div class="space-y-3">${pedidosAsignados.map((p) => renderizarItemAcordeonDomi(p, false)).join('')}</div>`
+        : `<div class="candelaria-surface rounded-xl p-4 text-xs text-[#b8c4ab] text-center">No hay pedidos pendientes en Asignados. Revisa <strong>Disponibles para Tomar</strong>.</div>`
+      }
+    `;
   }
 
   if (disponibles.length === 0) {
     dom.driverAvailableOrdersList.innerHTML = `
-      <div class="cc-surface rounded-2xl p-8 text-center">
-        <p class="text-[#f2f5e9] font-bold">No hay pedidos disponibles sin asignar en este momento.</p>
+      <div class="candelaria-surface rounded-2xl p-8 text-center">
+        <p class="text-[#f4f4e6] font-bold">No hay pedidos pendientes ni listos en este momento.</p>
       </div>
     `;
   } else {
-    dom.driverAvailableOrdersList.innerHTML = disponibles.map((p) => `
-      <div class="cc-surface rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div class="space-y-1">
-          <div class="flex items-center gap-2">
-            <span class="bg-[#c88719]/25 text-[#e5a93c] border border-[#c88719]/40 text-xs font-black px-2.5 py-0.5 rounded-md">#${escapeHtml(p.id)}</span>
-            <span class="text-xs font-bold ${p.listoEnCocina ? 'text-emerald-300' : 'text-sky-300'}">
-              ${p.listoEnCocina ? '✅ Listo para llevar' : '⏳ En cocina'}
-            </span>
+    dom.driverAvailableOrdersList.innerHTML = disponibles.map((p) => {
+      const estaListo = Boolean(p.listoEnCocina);
+      return `
+        <div class="candelaria-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${estaListo ? '' : 'opacity-80'}">
+          <div class="space-y-1">
+            <div class="flex items-center gap-2">
+              <span class="bg-[#e5c100]/15 text-[#e5c100] border border-[#e5c100]/40 text-xs font-black px-2.5 py-0.5 rounded-md">#${escapeHtml(p.id)}</span>
+              <span class="text-xs font-bold ${estaListo ? 'text-[#a7e068]' : 'text-sky-300'}">
+                ${estaListo ? '✅ Listo para tomar' : '⏳ En espera / Alistando en cocina'}
+              </span>
+            </div>
+            <h3 class="text-lg font-black text-white">${escapeHtml(p.cliente)}</h3>
+            <p class="text-base sm:text-lg font-black text-[#f4f4e6]">📍 ${escapeHtml(p.direccion)}</p>
+            <p class="text-xs font-bold text-[#b8c4ab]">
+              ${p.pollo ? `${p.pollo} Pollo ` : ''}${p.cerdo ? `${p.cerdo} Cerdo ` : ''}${p.mixto ? `${p.mixto} Mixto` : ''} • Cobrar: <span class="text-base font-black text-[#a7e068]">${formatMoney(p.valor)}</span> (${escapeHtml(p.medioPago)} • ${escapeHtml(p.estadoCompra)})
+            </p>
           </div>
-          <h3 class="text-lg font-black text-white">${escapeHtml(p.cliente)}</h3>
-          <p class="text-sm text-[#d6dec8]">📍 ${escapeHtml(p.direccion)}</p>
-          <p class="text-xs font-bold text-[#d6dec8]/80">
-            ${p.pollo ? `${p.pollo} Pollo ` : ''}${p.cerdo ? `${p.cerdo} Cerdo ` : ''}${p.mixto ? `${p.mixto} Mixto` : ''} • Total: <span class="text-emerald-300">${formatMoney(p.valor)}</span> (${escapeHtml(p.medioPago)})
-          </p>
+          ${estaListo
+            ? `<button type="button" data-action="take-order" data-order-id="${p.id}" class="candelaria-btn-primary font-black py-3 px-5 rounded-xl text-sm transition cursor-pointer shrink-0">
+                <i class="bi bi-truck mr-1"></i> Tomar Pedido
+              </button>`
+            : `<button type="button" disabled class="candelaria-btn-secondary opacity-60 cursor-not-allowed font-bold py-3 px-4 rounded-xl text-xs shrink-0">
+                ⏳ En espera (Cocina)
+              </button>`
+          }
         </div>
-        <button type="button" data-action="take-order" data-order-id="${escapeHtml(p.id)}" class="cc-gold-btn py-3 px-5 rounded-xl text-sm transition cursor-pointer shrink-0">
-          🛵 Tomar Pedido
-        </button>
-      </div>
-    `).join('');
+      `;
+    }).join('');
   }
 }
 
 // =========================================================================
-// VISTA 4: HISTORIAL Y TABLA GOOGLE SHEETS
-// =========================================================================
-function renderizarTablaSheets() {
-  if (!dom.sheetsTableBody) return;
-
-  dom.historyFilterDate.classList.toggle('hidden', state.filtroHistorialModo !== 'fecha');
-  const pedidosVisibles = obtenerPedidosFiltrados();
-  const esAdmin = state.usuarioActivo === 'admin';
-
-  if (pedidosVisibles.length === 0) {
-    dom.sheetsTableBody.innerHTML = `
-      <tr>
-        <td colspan="${esAdmin ? 16 : 15}" class="py-8 text-center text-[#d6dec8]/75 font-semibold">
-          No hay registros para el filtro seleccionado. Crea un pedido para verlo aquí.
-        </td>
-      </tr>
-    `;
-    return;
-  }
-
-  dom.sheetsTableBody.innerHTML = pedidosVisibles.map((p) => {
-    const estadoClase =
-      p.estado === 'Entregado' ? 'status-badge--entregado' :
-      p.estado === 'Cancelado' ? 'buy-badge--debe' :
-      p.estado === 'En reparto' ? 'status-badge--reparto' :
-      'status-badge--pendiente';
-
-    const compraClase = p.estadoCompra === 'Pagado' ? 'buy-badge--pagado' : 'buy-badge--debe';
-    const obsTexto = p.estado === 'Cancelado' && p.motivoCancelacion
-      ? `CANCELADO: ${p.motivoCancelacion}`
-      : (p.obs || '-');
-
-    const accionAdminHtml = esAdmin
-      ? `<td class="py-2.5 px-3 text-center">
-          ${p.estado !== 'Cancelado'
-            ? `<button type="button" data-action="cancel-order" data-order-id="${escapeHtml(p.id)}" class="bg-red-950/80 hover:bg-red-800 text-red-200 border border-red-500/40 px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer">Cancelar</button>`
-            : '<span class="text-[11px] text-red-300/70 font-semibold">Anulado</span>'}
-        </td>`
-      : '';
-
-    return `
-      <tr class="hover:bg-[#10320b]/55 transition ${p.estado === 'Cancelado' ? 'opacity-65' : ''}">
-        <td class="py-2.5 px-3 font-black text-[#e5a93c]">${escapeHtml(p.id)}</td>
-        <td class="py-2.5 px-3 text-[#d6dec8]">${escapeHtml(p.fecha)}</td>
-        <td class="py-2.5 px-3 font-bold text-white">${escapeHtml(p.cliente)}</td>
-        <td class="py-2.5 px-3 font-bold text-emerald-200">${escapeHtml(p.domi || '-')}</td>
-        <td class="py-2.5 px-3 text-center font-bold">${p.cerdo}</td>
-        <td class="py-2.5 px-3 text-center font-bold">${p.pollo}</td>
-        <td class="py-2.5 px-3 text-center font-bold">${p.mixto}</td>
-        <td class="py-2.5 px-3 text-center font-black text-[#e5a93c]">${p.totalPasteles}</td>
-        <td class="py-2.5 px-3 text-[#d6dec8]">${escapeHtml(p.direccion)}</td>
-        <td class="py-2.5 px-3 text-[#d6dec8]">${escapeHtml(p.telefono)}</td>
-        <td class="py-2.5 px-3"><span class="status-badge ${estadoClase}">${escapeHtml(p.estado)}</span></td>
-        <td class="py-2.5 px-3 font-black text-emerald-300">${formatMoney(p.valor)}</td>
-        <td class="py-2.5 px-3 font-semibold text-[#f2f5e9]">${escapeHtml(p.medioPago)}</td>
-        <td class="py-2.5 px-3"><span class="status-badge ${compraClase}">${escapeHtml(p.estadoCompra)}</span></td>
-        <td class="py-2.5 px-3 text-[#d6dec8]/75">${escapeHtml(obsTexto)}</td>
-        ${accionAdminHtml}
-      </tr>
-    `;
-  }).join('');
-}
-
-// =========================================================================
-// VISTA 5: BALANCE FINANCIERO, ESTADO DE RESULTADOS (P&G) Y CUADRE CAJA
-// =========================================================================
-function sumarRecaudo(listaPedidos, medioPago, estadoCompra) {
-  return obtenerPedidosActivos(listaPedidos)
-    .filter((p) => p.medioPago === medioPago && p.estadoCompra === estadoCompra)
-    .reduce((acc, p) => acc + nonNegInt(p.valor), 0);
-}
-
-function calcularMetricasBalance(listaPedidos, fechaISO = null) {
-  const activos = obtenerPedidosActivos(listaPedidos);
-  const vendidos = totalPastelesVendidos(activos);
-  const ventasPasteles = activos.reduce((acc, p) => {
-    const cant = nonNegInt(p.totalPasteles) || (nonNegInt(p.pollo) + nonNegInt(p.cerdo) + nonNegInt(p.mixto));
-    const precio = Number(p.precioUnitario) === PRECIO_PASTEL_FAMILIAR ? PRECIO_PASTEL_FAMILIAR : PRECIO_PASTEL_NORMAL;
-    return acc + (cant * precio);
-  }, 0);
-  const totalDomicilios = activos.reduce((acc, p) => acc + nonNegInt(p.domicilioValor), 0);
-  const totalGeneral = ventasPasteles + totalDomicilios;
-  const costos = obtenerCostoTotalOperativo(fechaISO);
-  const utilidadBruta = ventasPasteles - costos.produccion;
-  const utilidadNeta = utilidadBruta - costos.operativo;
-  const minimo = minimoPastelesEquilibrio(fechaISO);
-  const totalEfectivo = sumarRecaudo(activos, 'Efectivo', 'Pagado');
-  const totalTransferencia = sumarRecaudo(activos, 'Transferencia', 'Pagado');
-  const totalDebe = activos
-    .filter((p) => p.estadoCompra === 'Debe')
-    .reduce((acc, p) => acc + nonNegInt(p.valor), 0);
-
-  const cuadresDomi = REPARTIDORES.map((nombre) => {
-    const baseInicial = nonNegInt(state.basesDomiciliarios[nombre]);
-    const pedidosDomi = activos.filter((p) => p.domi === nombre);
-    const entregadosDomi = pedidosDomi.filter((p) => p.estado === 'Entregado');
-    const enRutaDomi = pedidosDomi.filter((p) => p.estado === 'En reparto');
-    const efectivoCobrado = sumarRecaudo(entregadosDomi, 'Efectivo', 'Pagado');
-    const transferenciaCobrada = sumarRecaudo(entregadosDomi, 'Transferencia', 'Pagado');
-    return {
-      nombre,
-      baseInicial,
-      entregadosCount: entregadosDomi.length,
-      enRutaCount: enRutaDomi.length,
-      efectivoCobrado,
-      transferenciaCobrada,
-      totalEfectivoEntregar: baseInicial + efectivoCobrado
-    };
-  });
-
-  return {
-    vendidos,
-    ventasPasteles,
-    totalDomicilios,
-    totalGeneral,
-    costoProduccion: costos.produccion,
-    gastosOperativos: costos.operativo,
-    utilidadBruta,
-    utilidadNeta,
-    minimo,
-    totalEfectivo,
-    totalTransferencia,
-    totalDebe,
-    cuadresDomi
-  };
-}
-
-function renderizarCostosDetallados(fechaConsulta) {
-  const costosFecha = obtenerCostosFiltradosPorFecha(fechaConsulta);
-  const prodDet = sumarCostosPorCategoria('produccion', fechaConsulta);
-  const opDet = sumarCostosPorCategoria('operativo', fechaConsulta);
-  const costos = obtenerCostoTotalOperativo(fechaConsulta);
-
-  if (dom.totalCostosProduccionDet) dom.totalCostosProduccionDet.textContent = formatMoney(costos.produccion);
-  if (dom.totalGastosOperativosDet) dom.totalGastosOperativosDet.textContent = formatMoney(costos.operativo);
-  if (dom.totalCostosConsolidadoDet) dom.totalCostosConsolidadoDet.textContent = formatMoney(costos.total);
-
-  if (!dom.costosListaBody) return;
-
-  if (costosFecha.length === 0) {
-    const baseRefHtml = state.costoBaseReferencia > 0
-      ? `<tr class="bg-[#10320b]/40">
-          <td class="py-2.5 px-3 text-amber-300 font-bold">Base Referencia</td>
-          <td class="py-2.5 px-3 text-white font-semibold">Costo base de producción de la jornada</td>
-          <td class="py-2.5 px-3 text-right font-black text-emerald-300">${formatMoney(state.costoBaseReferencia)}</td>
-          <td class="py-2.5 px-3 text-center text-[#d6dec8]/60 text-xs">Config. Día</td>
-        </tr>`
-      : '';
-    dom.costosListaBody.innerHTML = baseRefHtml || `
-      <tr>
-        <td colspan="4" class="py-5 text-center text-[#d6dec8]/70 text-xs">
-          No hay costos detallados registrados para esta fecha.
-        </td>
-      </tr>
-    `;
-    return;
-  }
-
-  dom.costosListaBody.innerHTML = costosFecha.map((c) => `
-    <tr class="hover:bg-[#10320b]/50 transition">
-      <td class="py-2.5 px-3 font-bold ${c.categoria === 'produccion' ? 'text-red-300' : 'text-amber-300'}">
-        ${c.categoria === 'produccion' ? '🏭 Producción' : '🧾 Operativo'}
-      </td>
-      <td class="py-2.5 px-3 text-white font-semibold">${escapeHtml(c.concepto)}</td>
-      <td class="py-2.5 px-3 text-right font-black text-emerald-300">${formatMoney(c.valor)}</td>
-      <td class="py-2.5 px-3 text-center">
-        <button type="button" data-action="delete-cost" data-cost-id="${escapeHtml(c.id)}" class="bg-red-950/75 hover:bg-red-800 text-red-200 border border-red-500/35 px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer">
-          Eliminar
-        </button>
-      </td>
-    </tr>
-  `).join('');
-}
-
-function renderizarBalance() {
-  if (!dom.balVentasPasteles) return;
-
-  const fechaConsulta = dom.balanceDatePicker && dom.balanceDatePicker.value
-    ? dom.balanceDatePicker.value
-    : obtenerFechaHoyISO();
-
-  const listaActiva = state.pedidos.filter(
-    (p) => (p.fechaISO || obtenerFechaHoyISO()) === fechaConsulta
-  );
-  const m = calcularMetricasBalance(listaActiva, fechaConsulta);
-
-  dom.balScopeSubtitle.textContent = `Fecha consultada: ${obtenerFechaFormateada(fechaConsulta)} • Estado de Resultados (P&G) y cuadre de caja.`;
-
-  dom.balVentasPasteles.textContent = formatMoney(m.ventasPasteles);
-  dom.balDetallePasteles.textContent = `${m.vendidos} pasteles vendidos`;
-
-  dom.balCostoProduccion.textContent = formatMoney(m.costoProduccion);
-  dom.balPuntoEquilibrioInfo.textContent = `Meta equilibrio: ${m.minimo} pasteles`;
-
-  dom.balUtilidadNeta.textContent = `${m.utilidadNeta < 0 ? '-' : ''}${formatMoney(Math.abs(m.utilidadNeta))}`;
-  if (m.utilidadNeta >= 0) {
-    dom.balUtilidadNeta.className = 'text-2xl font-black text-emerald-300 mt-1 block';
-    dom.balCardUtilidad.className = 'cc-subsurface border-2 border-emerald-400/60 rounded-2xl p-4';
-    dom.balEstadoUtilidad.className = 'text-xs font-bold text-emerald-300 mt-1 block';
-    dom.balEstadoUtilidad.textContent = '✅ Costos y gastos cubiertos • En ganancia';
-  } else {
-    dom.balUtilidadNeta.className = 'text-2xl font-black text-[#e5a93c] mt-1 block';
-    dom.balCardUtilidad.className = 'cc-subsurface border-2 border-[#c88719]/40 rounded-2xl p-4';
-    dom.balEstadoUtilidad.className = 'text-xs font-bold text-[#e5a93c] mt-1 block';
-    dom.balEstadoUtilidad.textContent = `Faltan ${Math.max(0, m.minimo - m.vendidos)} pasteles para equilibrio`;
-  }
-
-  dom.balTotalGeneral.textContent = formatMoney(m.totalGeneral);
-  dom.balTotalDomicilios.textContent = `Incluye ${formatMoney(m.totalDomicilios)} de domicilios`;
-
-  if (dom.pgIngresosPasteles) dom.pgIngresosPasteles.textContent = formatMoney(m.ventasPasteles);
-  if (dom.pgIngresosDomis) dom.pgIngresosDomis.textContent = formatMoney(m.totalDomicilios);
-  if (dom.pgCostoProd) dom.pgCostoProd.textContent = `-${formatMoney(m.costoProduccion)}`;
-  if (dom.pgUtilidadBruta) {
-    dom.pgUtilidadBruta.textContent = `${m.utilidadBruta < 0 ? '-' : ''}${formatMoney(Math.abs(m.utilidadBruta))}`;
-  }
-  if (dom.pgGastosOp) dom.pgGastosOp.textContent = `-${formatMoney(m.gastosOperativos)}`;
-  if (dom.pgUtilidadNeta) {
-    dom.pgUtilidadNeta.textContent = `${m.utilidadNeta < 0 ? '-' : ''}${formatMoney(Math.abs(m.utilidadNeta))}`;
-    dom.pgUtilidadNeta.className = m.utilidadNeta >= 0 ? 'text-emerald-300 text-lg' : 'text-red-400 text-lg';
-  }
-
-  dom.balTotalEfectivo.textContent = formatMoney(m.totalEfectivo);
-  dom.balTotalTransferencia.textContent = formatMoney(m.totalTransferencia);
-  dom.balTotalDebe.textContent = formatMoney(m.totalDebe);
-
-  dom.balDriversGrid.innerHTML = m.cuadresDomi.map((d) => `
-    <div class="cc-subsurface rounded-2xl p-5 space-y-3">
-      <div class="flex items-center justify-between border-b border-[#f2f5e9]/15 pb-3">
-        <div class="flex items-center gap-2.5">
-          <span class="text-2xl">${d.nombre === 'Mateo' ? '🧢' : '🪖'}</span>
-          <div>
-            <h4 class="text-lg font-black text-white">${escapeHtml(d.nombre)}</h4>
-            <span class="text-xs text-[#d6dec8]/75">${d.entregadosCount} entregados • ${d.enRutaCount} en ruta</span>
-          </div>
-        </div>
-        <span class="bg-[#10320b] border border-[#c88719]/40 text-[#e5a93c] text-xs font-bold px-3 py-1 rounded-full">
-          Base: ${formatMoney(d.baseInicial)}
-        </span>
-      </div>
-
-      <div class="space-y-2 text-sm">
-        <div class="flex justify-between text-[#d6dec8]">
-          <span>Base inicial entregada:</span>
-          <span class="font-bold">${formatMoney(d.baseInicial)}</span>
-        </div>
-        <div class="flex justify-between text-emerald-300">
-          <span>+ Cobrado en Efectivo:</span>
-          <span class="font-bold">${formatMoney(d.efectivoCobrado)}</span>
-        </div>
-        <div class="flex justify-between text-sky-300">
-          <span>Cobrado por Transferencia:</span>
-          <span class="font-bold">${formatMoney(d.transferenciaCobrada)}</span>
-        </div>
-        <div class="pt-2 border-t border-[#f2f5e9]/15 flex justify-between items-center">
-          <span class="font-extrabold text-[#f2f5e9]">💵 Total Efectivo a Entregar en Caja:</span>
-          <span class="text-lg font-black text-emerald-300">${formatMoney(d.totalEfectivoEntregar)}</span>
-        </div>
-      </div>
-    </div>
-  `).join('');
-
-  renderizarCostosDetallados(fechaConsulta);
-}
-
-// =========================================================================
-// EXPORTACIÓN A EXCEL (.XLSX) CON PEDIDOS, BALANCE Y CUADRE DE CAJA
+// EXPORTACIÓN A EXCEL (.XLSX) CON FECHA DE PEDIDO / JORNADA EN TODAS LAS HOJAS
 // =========================================================================
 function exportarReporteExcel() {
   if (typeof XLSX === 'undefined') {
@@ -1900,26 +2629,29 @@ function exportarReporteExcel() {
   }
 
   const lista = obtenerPedidosFiltrados();
-  const fechaRef = state.filtroHistorialModo === 'fecha'
-    ? (state.filtroHistorialFecha || obtenerFechaHoyISO())
-    : obtenerFechaHoyISO();
-  const m = calcularMetricasBalance(lista, state.filtroHistorialModo === 'todo' ? null : fechaRef);
+  const costos = obtenerCostosFiltrados();
+  const m = calcularMetricasBalance(lista);
   const libro = XLSX.utils.book_new();
 
+  const fechaJornadaFiltro = state.filtroHistorialModo === 'fecha'
+    ? obtenerFechaFormateada(state.filtroHistorialFecha)
+    : (state.filtroHistorialModo === 'todo'
+      ? 'Todo el historial'
+      : obtenerFechaFormateada(obtenerFechaHoyISO()));
+
   const filasPedidos = lista.map((p) => ({
+    'FECHA DE PEDIDO': p.fecha,
     ID: p.id,
-    'FECHA PEDIDO': p.fecha,
     CLIENTE: p.cliente,
+    'ESTADO PEDIDO': p.estado,
     DOMICILIARIO: p.domi || '-',
     CERDO: p.cerdo,
     POLLO: p.pollo,
     MIXTO: p.mixto,
     'TOTAL PASTELES': p.totalPasteles,
-    'PRECIO UNITARIO': p.precioUnitario || PRECIO_PASTEL_NORMAL,
-    'DESCUENTO FAMILIAR': p.descuentoFamiliar ? 'SI' : 'NO',
+    'PRECIO UNITARIO': obtenerPrecioPastelPedido(p),
     DIRECCION: p.direccion,
     TELEFONO: p.telefono,
-    'ESTADO PEDIDO': p.estado,
     'VALOR TOTAL': p.valor,
     'VALOR DOMICILIO': p.domicilioValor || 0,
     'MEDIO DE PAGO': p.medioPago,
@@ -1928,56 +2660,83 @@ function exportarReporteExcel() {
     'MOTIVO CANCELACION': p.motivoCancelacion || '-'
   }));
 
+  const filasCostos = costos.map((c) => ({
+    'FECHA DE PEDIDO / JORNADA': c.fecha,
+    CATEGORIA: c.categoria,
+    ITEM: c.item,
+    VALOR: c.valor,
+    DESCRIPCION: c.descripcion || '-'
+  }));
+
   const filasBalance = [
-    { Concepto: 'Ventas Brutas (Pasteles)', Valor: m.ventasPasteles, Detalle: `${m.vendidos} pasteles vendidos` },
-    { Concepto: 'Costo de Producción', Valor: m.costoProduccion, Detalle: `Meta equilibrio: ${m.minimo} pasteles` },
-    { Concepto: 'Utilidad Bruta', Valor: m.utilidadBruta, Detalle: 'Ventas de pasteles menos costo de producción' },
-    { Concepto: 'Gastos Operativos', Valor: m.gastosOperativos, Detalle: 'Gastos operativos registrados' },
-    { Concepto: 'Utilidad Neta', Valor: m.utilidadNeta, Detalle: m.utilidadNeta >= 0 ? 'Costos y gastos cubiertos' : 'Pendiente cubrir costos/gastos' },
-    { Concepto: 'Total Domicilios', Valor: m.totalDomicilios, Detalle: 'Suma de valores de envío' },
-    { Concepto: 'Total Recaudado General', Valor: m.totalGeneral, Detalle: 'Pasteles + Domicilios' },
-    { Concepto: 'Ventas en Efectivo (Pagado)', Valor: m.totalEfectivo, Detalle: 'Pagos confirmados en efectivo' },
-    { Concepto: 'Ventas por Transferencia (Pagado)', Valor: m.totalTransferencia, Detalle: 'Pagos confirmados por transferencia' },
-    { Concepto: 'Pendiente por Cobrar (Debe)', Valor: m.totalDebe, Detalle: 'Pedidos con estado Debe' }
+    { 'FECHA DE PEDIDO / JORNADA': fechaJornadaFiltro, Concepto: 'Costo Base de Referencia (Jornada)', Valor: state.costoBaseReferencia },
+    { 'FECHA DE PEDIDO / JORNADA': fechaJornadaFiltro, Concepto: 'Ventas (Efectivo / Transferencias Pagadas)', Valor: m.ventasCobradasSinDomi },
+    { 'FECHA DE PEDIDO / JORNADA': fechaJornadaFiltro, Concepto: '(+) Domicilios (Pagados)', Valor: m.domiciliosCobrados },
+    { 'FECHA DE PEDIDO / JORNADA': fechaJornadaFiltro, Concepto: '(-) Costos de Producción y Operación', Valor: -m.costoTotal },
+    { 'FECHA DE PEDIDO / JORNADA': fechaJornadaFiltro, Concepto: '(=) Utilidad Neta (Sin contar Debe)', Valor: m.utilidadNetaCobrada },
+    { 'FECHA DE PEDIDO / JORNADA': fechaJornadaFiltro, Concepto: 'Pendientes por Cobrar (Debe)', Valor: m.totalDebe },
+    { 'FECHA DE PEDIDO / JORNADA': fechaJornadaFiltro, Concepto: '(=) Utilidad Neta Proyectada (Contando Todo)', Valor: m.utilidadNetaTotal },
+    { 'FECHA DE PEDIDO / JORNADA': fechaJornadaFiltro, Concepto: 'Ventas en Efectivo (Pagado)', Valor: m.totalEfectivo },
+    { 'FECHA DE PEDIDO / JORNADA': fechaJornadaFiltro, Concepto: 'Ventas por Transferencia (Pagado)', Valor: m.totalTransferencia }
   ];
 
   const filasCuadre = m.cuadresDomi.map((d) => ({
+    'FECHA DE PEDIDO / JORNADA': fechaJornadaFiltro,
     DOMICILIARIO: d.nombre,
     'BASE INICIAL': d.baseInicial,
     'ENTREGADOS': d.entregadosCount,
     'EN RUTA': d.enRutaCount,
+    'ASIGNADOS': d.asignadosCount,
     'COBRADO EFECTIVO': d.efectivoCobrado,
     'COBRADO TRANSFERENCIA': d.transferenciaCobrada,
     'TOTAL EFECTIVO A ENTREGAR EN CAJA': d.totalEfectivoEntregar
   }));
 
-  const hojaPedidos = XLSX.utils.json_to_sheet(
-    filasPedidos.length > 0 ? filasPedidos : [{ ID: '', CLIENTE: 'Sin registros en el filtro seleccionado' }]
+  XLSX.utils.book_append_sheet(
+    libro,
+    XLSX.utils.json_to_sheet(filasPedidos.length ? filasPedidos : [{ 'FECHA DE PEDIDO': fechaJornadaFiltro, ID: 'Sin registros' }]),
+    'Pedidos'
   );
-  const hojaBalance = XLSX.utils.json_to_sheet(filasBalance);
-  const hojaCuadre = XLSX.utils.json_to_sheet(filasCuadre);
+  XLSX.utils.book_append_sheet(
+    libro,
+    XLSX.utils.json_to_sheet(filasCostos.length ? filasCostos : [{ 'FECHA DE PEDIDO / JORNADA': fechaJornadaFiltro, ITEM: 'Sin costos registrados' }]),
+    'Costos y Gastos'
+  );
+  XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(filasBalance), 'Estado y Balance');
+  XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(filasCuadre), 'Cuadre Domiciliarios');
 
-  XLSX.utils.book_append_sheet(libro, hojaPedidos, 'Pedidos');
-  XLSX.utils.book_append_sheet(libro, hojaBalance, 'Balance y P&G');
-  XLSX.utils.book_append_sheet(libro, hojaCuadre, 'Cuadre Domiciliarios');
-
-  const fechaArchivo = extraerPartesFecha(fechaRef);
+  const fechaArchivo = extraerPartesFecha(
+    state.filtroHistorialModo === 'fecha' ? state.filtroHistorialFecha : obtenerFechaHoyISO()
+  );
   const sufijo = state.filtroHistorialModo === 'todo' ? 'Historial_Completo' : `${fechaArchivo.dd}-${fechaArchivo.mm}-${fechaArchivo.yyyy}`;
-  XLSX.writeFile(libro, `CentralCandess_Pasteles_${sufijo}.xlsx`);
-  mostrarToast('📥 Archivo Excel (.xlsx) descargado con Pedidos, Balance P&G y Cuadres.', 'success');
+  XLSX.writeFile(libro, `CentralCandess_Reporte_${sufijo}.xlsx`);
+  mostrarToast('📥 Archivo Excel (.xlsx) descargado con fecha de pedido en todas las hojas.', 'success');
 }
 
 function actualizarTodasLasVistas() {
   actualizarIndicadorEquilibrio();
   renderizarCocina();
-  renderizarDomiciliario();
   renderizarTablaSheets();
+  renderizarCostos();
   renderizarBalance();
+  renderizarDomiciliario();
 }
 
 // =========================================================================
 // DELEGACIÓN DE EVENTOS Y ATAJOS DE TECLADO
 // =========================================================================
+function aplicarModoFiltroJornada(nuevoModo, nuevaFecha = null) {
+  state.filtroHistorialModo = nuevoModo;
+  if (nuevaFecha) {
+    state.filtroHistorialFecha = nuevaFecha;
+  } else if (nuevoModo === 'fecha' && !state.filtroHistorialFecha) {
+    state.filtroHistorialFecha = obtenerFechaHoyISO();
+  }
+  sincronizarControlesFiltroJornada();
+  actualizarBarraInventario();
+  actualizarTodasLasVistas();
+}
+
 function registrarEventos() {
   dom.loginForm.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -1989,48 +2748,78 @@ function registrarEventos() {
     registrarPedidoManual();
   });
 
+  if (dom.editOrderForm) {
+    dom.editOrderForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      guardarEdicionPedido();
+    });
+  }
+
   if (dom.costForm) {
     dom.costForm.addEventListener('submit', (e) => {
       e.preventDefault();
-      agregarCostoDetallado();
+      registrarCostoOperativo();
     });
   }
+
+  if (dom.voiceSelect) {
+    dom.voiceSelect.addEventListener('change', (e) => cambiarVozSeleccionada(e.target.value));
+  }
+
+  if (dom.voiceSpeedSelect) {
+    dom.voiceSpeedSelect.addEventListener('change', (e) => cambiarVelocidadVoz(e.target.value));
+  }
+
+  if (dom.sidebarBackdrop) {
+    dom.sidebarBackdrop.addEventListener('click', cerrarSidebarMovil);
+  }
+
+  if (dom.sheetsSearchInput) {
+    dom.sheetsSearchInput.addEventListener('input', (e) => {
+      state.busquedaHistorial = e.target.value;
+      renderizarTablaSheets();
+    });
+  }
+
+  window.addEventListener('resize', () => {
+    sincronizarImagenToggleSidebar();
+    if (window.innerWidth >= 1024 && state.mobileSidebarAbierto) {
+      state.mobileSidebarAbierto = false;
+      aplicarEstadoSidebar();
+    }
+  });
 
   document.querySelectorAll('.qty-input').forEach((input) => {
     input.addEventListener('input', recalcularTotalForm);
   });
 
-  if (dom.descuentoFamiliarCheck) {
-    dom.descuentoFamiliarCheck.addEventListener('change', recalcularTotalForm);
-  }
-
   dom.valorDomicilio.addEventListener('input', recalcularTotalForm);
 
-  dom.historyFilterMode.addEventListener('change', (e) => {
-    state.filtroHistorialModo = e.target.value;
-    actualizarTodasLasVistas();
-  });
-
-  dom.historyFilterDate.addEventListener('change', (e) => {
-    state.filtroHistorialFecha = e.target.value || obtenerFechaHoyISO();
-    actualizarTodasLasVistas();
-  });
-
-  if (dom.balanceDatePicker) {
-    dom.balanceDatePicker.addEventListener('change', () => {
-      renderizarBalance();
+  if (dom.historyFilterMode) {
+    dom.historyFilterMode.addEventListener('change', (e) => {
+      aplicarModoFiltroJornada(e.target.value);
     });
   }
 
-  if (dom.voiceSelector) {
-    dom.voiceSelector.addEventListener('change', (e) => {
-      state.vozSeleccionadaURI = e.target.value;
-      guardarHistorialLocal();
-      probarVozCocina();
+  if (dom.pedidosFilterMode) {
+    dom.pedidosFilterMode.addEventListener('change', (e) => {
+      aplicarModoFiltroJornada(e.target.value);
     });
   }
 
-  document.querySelectorAll('.nav-btn').forEach((btn) => {
+  if (dom.historyFilterDate) {
+    dom.historyFilterDate.addEventListener('change', (e) => {
+      aplicarModoFiltroJornada('fecha', e.target.value || obtenerFechaHoyISO());
+    });
+  }
+
+  if (dom.pedidosFilterDate) {
+    dom.pedidosFilterDate.addEventListener('change', (e) => {
+      aplicarModoFiltroJornada('fecha', e.target.value || obtenerFechaHoyISO());
+    });
+  }
+
+  document.querySelectorAll('[data-view]').forEach((btn) => {
     btn.addEventListener('click', () => cambiarVista(btn.getAttribute('data-view')));
   });
 
@@ -2043,7 +2832,11 @@ function registrarEventos() {
 
     const driverBtn = e.target.closest('[data-driver]');
     if (driverBtn) {
-      seleccionarDomiciliario(driverBtn.getAttribute('data-driver'));
+      const nombreRep = driverBtn.getAttribute('data-driver');
+      seleccionarDomiciliario(nombreRep);
+      if (state.usuarioActivo === 'domiciliario') {
+        cambiarVista('domiciliario');
+      }
       return;
     }
 
@@ -2054,44 +2847,86 @@ function registrarEventos() {
     }
 
     const actionBtn = e.target.closest('[data-action]');
-    if (!actionBtn) return;
+    if (actionBtn) {
+      const action = actionBtn.getAttribute('data-action');
+      const orderId = actionBtn.getAttribute('data-order-id');
+      const costId = actionBtn.getAttribute('data-cost-id');
 
-    const action = actionBtn.getAttribute('data-action');
-    const orderId = actionBtn.getAttribute('data-order-id');
-    const costId = actionBtn.getAttribute('data-cost-id');
+      switch (action) {
+        case 'toggle-sidebar': alternarSidebar(); break;
+        case 'toggle-family-discount': alternarDescuentoFamiliar(); break;
+        case 'preview-voice': probarVozActual(); break;
+        case 'request-logout': solicitarSalirRol(); break;
+        case 'cancel-logout': cerrarModalSalirRol(); break;
+        case 'confirm-logout': confirmarSalirRol(); break;
+        case 'request-reset-system': solicitarReinicioSistema(); break;
+        case 'cancel-reset-system': cerrarModalReinicioSistema(); break;
+        case 'confirm-reset-system': confirmarReinicioSistema(); break;
+        case 'save-inventory': solicitarConfirmacionJornada(); break;
+        case 'cancel-update-jornada': cancelarConfirmacionJornada(); break;
+        case 'confirm-update-jornada': aplicarActualizacionJornada(); break;
+        case 'deselect-order': state.pedidoSeleccionadoId = null; renderizarTablaSheets(); break;
+        case 'open-edit-order': abrirModalEditarPedido(orderId); break;
+        case 'close-edit-order-modal': cerrarModalEditarPedido(); break;
+        case 'open-cancel-order': abrirModalCancelarPedido(orderId); break;
+        case 'close-cancel-order-modal': cerrarModalCancelarPedido(); break;
+        case 'confirm-cancel-order': confirmarCancelacionPedido(); break;
+        case 'delete-cost': eliminarCostoOperativo(costId); break;
+        case 'close-cash-and-print': cerrarCuadreEImprimirBalance(); break;
+        case 'dismiss-sold-out': cerrarAvisoVentaTotal(); break;
+        case 'reopen-sold-out': reabrirAvisoVentaTotal(); break;
+        case 'restart-production': reiniciarNuevaProduccion(); break;
+        case 'export-excel': exportarReporteExcel(); break;
+        case 'repeat-voice': repetirVozActual(); break;
+        case 'print-ticket': imprimirTicketPedido(orderId); break;
+        case 'mark-ready': marcarPedidoListo(orderId); break;
+        case 'request-driver-change': solicitarCambioDomi(); break;
+        case 'cancel-driver-change': cerrarModalConfirmacionDomi(); break;
+        case 'confirm-driver-change': confirmarCambioDomi(); break;
+        case 'take-order': tomarPedidoParaReparto(orderId); break;
+        case 'toggle-voy-domi': alternarEstadoVoyPedidoDomi(orderId); break;
+        case 'request-return-queue': solicitarDevolverACola(orderId); break;
+        case 'cancel-return-queue': cerrarModalDevolverCola(); break;
+        case 'confirm-return-queue': confirmarDevolverACola(); break;
+        case 'mark-delivered': marcarPedidoEntregado(orderId); break;
+      }
+      return;
+    }
 
-    switch (action) {
-      case 'request-logout': solicitarSalirRol(); break;
-      case 'cancel-logout': cerrarModalSalirRol(); break;
-      case 'confirm-logout': confirmarSalirRol(); break;
-      case 'dismiss-sold-out': cerrarAvisoVentaTotal(); break;
-      case 'reopen-sold-out': reabrirAvisoVentaTotal(); break;
-      case 'restart-production': reiniciarNuevaProduccion(); break;
-      case 'open-config': abrirAjusteInventario(); break;
-      case 'save-inventory': guardarInventarioYActivar(); break;
-      case 'cancel-update-jornada': cancelarConfirmacionJornada(); break;
-      case 'confirm-update-jornada': aplicarActualizacionJornada(); break;
-      case 'export-excel': exportarReporteExcel(); break;
-      case 'repeat-voice': repetirVozActual(); break;
-      case 'mark-ready': marcarPedidoListo(orderId); break;
-      case 'request-driver-change': solicitarCambioDomi(); break;
-      case 'cancel-driver-change': cerrarModalConfirmacionDomi(); break;
-      case 'confirm-driver-change': confirmarCambioDomi(); break;
-      case 'take-order': tomarPedidoParaReparto(orderId); break;
-      case 'toggle-en-camino': alternarEnCamino(orderId); break;
-      case 'request-return-queue': solicitarDevolverACola(orderId); break;
-      case 'cancel-return-queue': cerrarModalDevolverCola(); break;
-      case 'confirm-return-queue': confirmarDevolverACola(); break;
-      case 'mark-delivered': marcarPedidoEntregado(orderId); break;
-      case 'cancel-order': abrirModalCancelarPedido(orderId); break;
-      case 'close-cancel-order': cerrarModalCancelarPedido(); break;
-      case 'confirm-cancel-order': confirmarCancelarPedido(); break;
-      case 'delete-cost': eliminarCostoDetallado(costId); break;
+    const domiToggleEl = e.target.closest('[data-toggle-domi-order]');
+    if (domiToggleEl) {
+      alternarExpansionPedidoDomi(domiToggleEl.getAttribute('data-toggle-domi-order'));
+      return;
+    }
+
+    const rowEl = e.target.closest('[data-select-order-id]');
+    if (rowEl) {
+      seleccionarPedidoEnTabla(rowEl.getAttribute('data-select-order-id'));
     }
   });
 
   document.addEventListener('keydown', (e) => {
     if (e.code === 'Escape') {
+      if (!document.getElementById('editOrderModal').classList.contains('hidden')) {
+        cerrarModalEditarPedido();
+        return;
+      }
+      if (!document.getElementById('cancelOrderModal').classList.contains('hidden')) {
+        cerrarModalCancelarPedido();
+        return;
+      }
+      if (!document.getElementById('confirmResetSystemModal').classList.contains('hidden')) {
+        cerrarModalReinicioSistema();
+        return;
+      }
+      if (!document.getElementById('confirmUpdateJornadaModal').classList.contains('hidden')) {
+        cancelarConfirmacionJornada();
+        return;
+      }
+      if (state.mobileSidebarAbierto) {
+        cerrarSidebarMovil();
+        return;
+      }
       const soldOutVisible = !document.getElementById('soldOutModal').classList.contains('hidden');
       if (soldOutVisible) {
         cerrarAvisoVentaTotal();
@@ -2100,50 +2935,45 @@ function registrarEventos() {
     }
 
     if (e.code !== 'Space') return;
-    const cocinaVisible = !document.getElementById('view-cocina').classList.contains('hidden');
     const tag = document.activeElement ? document.activeElement.tagName : '';
     const modalesCerrados = [
       'roleSelectModal',
       'confirmLogoutRoleModal',
-      'invModal',
+      'confirmResetSystemModal',
       'confirmUpdateJornadaModal',
+      'cancelOrderModal',
+      'editOrderModal',
       'soldOutModal',
       'confirmDriverModal',
-      'confirmReturnQueueModal',
-      'cancelOrderModal'
-    ].every((id) => {
-      const el = document.getElementById(id);
-      return !el || el.classList.contains('hidden');
-    });
+      'confirmReturnQueueModal'
+    ].every((id) => document.getElementById(id).classList.contains('hidden'));
 
-    if (cocinaVisible && modalesCerrados && state.pedidoEnPantallaId && !['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) {
+    if (esVistaCocinaActiva() && modalesCerrados && state.pedidoEnPantallaId && !['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) {
       e.preventDefault();
       marcarPedidoListo(state.pedidoEnPantallaId);
     }
   });
 }
 
-function probarVozCocina() {
-  desbloquearAudio();
-  tocarTimbre();
-  setTimeout(() => {
-    hablar('Atención cocina. 2 pasteles de pollo y 1 pastel mixto para María Fernanda.');
-  }, 350);
-}
-
 window.addEventListener('DOMContentLoaded', () => {
   cacheDomElements();
-  configurarLogosRepositorio();
   cargarHistorialLocal();
-  inicializarFirebase();
+  aplicarEstadoSidebar();
+  actualizarVisibilidadSimularPedido();
+  sincronizarBotonDescuentoFamiliar();
+  actualizarRelojBarraSuperior();
+  setInterval(actualizarRelojBarraSuperior, 1000);
   if ('speechSynthesis' in window) {
     cargarVoces();
     window.speechSynthesis.onvoiceschanged = cargarVoces;
   }
   establecerFechaHoyPorDefecto();
+  sincronizarControlesFiltroJornada();
+  precargarFormularioJornada();
   registrarEventos();
   actualizarBarraInventario();
   recalcularTotalForm();
   actualizarTodasLasVistas();
   verificarVentaTotal();
+  inicializarFirebase();
 });
