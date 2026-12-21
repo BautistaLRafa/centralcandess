@@ -1465,29 +1465,6 @@ async function validarYCrearPedido(datos) {
 
   return nuevoPedido;
 }
-  guardarHistorialLocal();
-  guardarPedidoFirebase(nuevoPedido);
-  actualizarTodasLasVistas();
-
-  if (quedaAgotadoConEstePedido && !state.avisoVentaTotalMostrado) {
-    state.avisoVentaTotalMostrado = true;
-    poblarResumenVentaTotal();
-    if (esVistaCocinaActiva() && state.pedidoEnPantallaId === nuevoPedido.id) {
-      state.ultimoPedidoAnunciadoId = nuevoPedido.id;
-      anunciarPedidoEnVozAlta(nuevoPedido, () => {
-        mostrarAvisoVentaTotalAhora();
-      });
-    } else {
-      hablar(construirTextoAnuncioPedido(nuevoPedido), () => {
-        mostrarAvisoVentaTotalAhora();
-      });
-    }
-  } else {
-    verificarVentaTotal();
-  }
-
-  return nuevoPedido;
-}
 
 async function registrarPedidoManual() {
   if (inventarioAgotado()) {
