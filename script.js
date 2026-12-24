@@ -5,8 +5,7 @@ import {
   set,
   update,
   remove,
-  onValue,
-  runTransaction
+  onValue
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js";
 import { firebaseConfig } from "./firebase-config.js";
 
@@ -51,6 +50,13 @@ const CREDENCIALES_USUARIOS = {
   }
 };
 
+const MUESTRAS_SHEETS = [
+  { cliente: 'Andrés Mendoza', telefono: '3015551234', direccion: 'Cra 19 # 15-40, El Jardín', pollo: 2, cerdo: 1, mixto: 0, domicilio: 4000, medioPago: 'Transferencia', estadoCompra: 'Pagado', obs: 'Con bastante ají' },
+  { cliente: 'Camila Torres', telefono: '3104449876', direccion: 'Calle 14 # 4-20, Centro Histórico', pollo: 0, cerdo: 2, mixto: 2, domicilio: 3000, medioPago: 'Efectivo', estadoCompra: 'Debe', obs: 'Lleva cambio de $100.000' },
+  { cliente: 'Jorge Eliecer Ruiz', telefono: '3208887766', direccion: 'Av. Libertador # 26-15, Mamatoco', pollo: 1, cerdo: 1, mixto: 1, domicilio: 5000, medioPago: 'Efectivo', estadoCompra: 'Debe', obs: 'Tocar timbre apartamento 302' },
+  { cliente: 'Valentina Barros', telefono: '3152223344', direccion: 'Calle 29 # 12-08, Los Ángeles', pollo: 3, cerdo: 0, mixto: 1, domicilio: 4000, medioPago: 'Transferencia', estadoCompra: 'Pagado', obs: '' }
+];
+
 const state = {
   inventario: { pollo: 40, cerdo: 35, mixto: 25 },
   costoBaseReferencia: 0,
@@ -89,10 +95,8 @@ const state = {
 const dom = {};
 let db = null;
 let jornadaRef = null;
-let inventarioGlobalRef = null;
 let pedidosRef = null;
 let costosRef = null;
-let suprimirSyncFirebase = false;
 
 function normalizarEstadoPedido(pedido) {
   const base = {
@@ -139,36 +143,14 @@ function inicializarFirebase() {
     const app = initializeApp(firebaseConfig);
     db = getDatabase(app);
     jornadaRef = ref(db, 'jornada');
-    inventarioGlobalRef = ref(db, 'inventarioGlobal');
     pedidosRef = ref(db, 'pedidos');
     costosRef = ref(db, 'costos');
     state.firebaseReady = true;
 
-    onValue(inventarioGlobalRef, (snap) => {
-      const inv = snap.val();
-      if (!inv) return;
-      suprimirSyncFirebase = true;
-      state.inventario = {
-        pollo: nonNegInt(inv.pollo),
-        cerdo: nonNegInt(inv.cerdo),
-        mixto: nonNegInt(inv.mixto)
-      };
-      guardarHistorialLocalSolo();
-      actualizarBarraInventario();
-      actualizarTodasLasVistas();
-      verificarVentaTotal();
-      suprimirSyncFirebase = false;
-    }, (err) => {
-      console.warn('Error escuchando inventarioGlobal en Firebase:', err);
-    });
-
     onValue(jornadaRef, (snap) => {
       const data = snap.val();
       if (!data) return;
-      suprimirSyncFirebase = true;
-      if (data.inventario && !inventarioGlobalRef) {
-        state.inventario = { pollo: 0, cerdo: 0, mixto: 0, ...data.inventario };
-      }
+      if (data.inventario) state.inventario = { pollo: 0, cerdo: 0, mixto: 0, ...data.inventario };
       if (typeof data.costoBaseReferencia === 'number') state.costoBaseReferencia = data.costoBaseReferencia;
       if (data.basesDomiciliarios) state.basesDomiciliarios = { Mateo: 50000, Rafael: 50000, ...data.basesDomiciliarios };
       if (typeof data.jornadaIniciada === 'boolean') state.jornadaIniciada = data.jornadaIniciada;
@@ -180,7 +162,6 @@ function inicializarFirebase() {
       actualizarBarraInventario();
       actualizarTodasLasVistas();
       verificarVentaTotal();
-      suprimirSyncFirebase = false;
     }, (err) => {
       console.warn('Error escuchando jornada en Firebase:', err);
     });
@@ -215,30 +196,17 @@ function inicializarFirebase() {
 }
 
 function sincronizarJornadaFirebase() {
-  if (!state.firebaseReady || !db || suprimirSyncFirebase) return;
-
-  const invPayload = {
-    pollo: nonNegInt(state.inventario.pollo),
-    cerdo: nonNegInt(state.inventario.cerdo),
-    mixto: nonNegInt(state.inventario.mixto),
+  if (!state.firebaseReady || !jornadaRef) return;
+  update(jornadaRef, {
+    inventario: state.inventario,
+    costoBaseReferencia: state.costoBaseReferencia,
+    basesDomiciliarios: state.basesDomiciliarios,
+    jornadaIniciada: state.jornadaIniciada,
+    avisoVentaTotalMostrado: state.avisoVentaTotalMostrado,
+    secuenciaOrden: state.secuenciaOrden,
+    secuenciaCosto: state.secuenciaCosto,
     actualizadoEn: Date.now()
-  };
-
-  update(ref(db, 'inventarioGlobal'), invPayload).catch((err) => {
-    console.warn('Error guardando inventarioGlobal en Firebase:', err);
-  });
-
-  if (jornadaRef) {
-    update(jornadaRef, {
-      costoBaseReferencia: state.costoBaseReferencia,
-      basesDomiciliarios: state.basesDomiciliarios,
-      jornadaIniciada: state.jornadaIniciada,
-      avisoVentaTotalMostrado: state.avisoVentaTotalMostrado,
-      secuenciaOrden: state.secuenciaOrden,
-      secuenciaCosto: state.secuenciaCosto,
-      actualizadoEn: Date.now()
-    }).catch((err) => console.warn('Error guardando jornada en Firebase:', err));
-  }
+  }).catch((err) => console.warn('Error guardando jornada en Firebase:', err));
 }
 
 function guardarPedidoFirebase(pedido) {
@@ -369,43 +337,9 @@ function establecerFechaHoyPorDefecto() {
 }
 
 function generarIdPedido(fechaISO = null) {
-  const { dd, mm, yy, iso } = extraerPartesFecha(fechaISO);
-  // Respaldo local en caso de estar sin conexión a Firebase: cuenta solo pedidos de esa fecha
-  const existentesFecha = state.pedidos.filter((p) => (p.fechaISO || iso) === iso);
-  const maxNum = existentesFecha.reduce((max, p) => {
-    const match = String(p.id || '').match(/-(\d+)$/);
-    const n = match ? parseInt(match[1], 10) : 0;
-    return Math.max(max, Number.isNaN(n) ? 0 : n);
-  }, 0);
-  const num = String(maxNum + 1).padStart(3, '0');
+  const { dd, mm, yy } = extraerPartesFecha(fechaISO);
+  const num = String(state.secuenciaOrden++).padStart(3, '0');
   return `${dd}${mm}${yy}-${num}`;
-}
-
-async function generarIdPedidoAtomico(fechaISO = null) {
-  const { dd, mm, yy, iso } = extraerPartesFecha(fechaISO);
-  if (!state.firebaseReady || !db) {
-    return generarIdPedido(iso);
-  }
-  const counterRef = ref(db, `contadores/pedidos/${iso}`);
-  try {
-    const result = await runTransaction(counterRef, (currentValue) => {
-      const val = Number(currentValue);
-      return Number.isFinite(val) && val >= 0 ? val + 1 : 1;
-    });
-    const consecutivo = result.snapshot.val() || 1;
-    return `${dd}${mm}${yy}-${String(consecutivo).padStart(3, '0')}`;
-  } catch (err) {
-    console.warn('Error en transacción de ID en Firebase, usando respaldo local:', err);
-    return generarIdPedido(iso);
-  }
-}
-
-function guardarJornadaPorFechaFirebase(fechaISO, datosJornada) {
-  if (!state.firebaseReady || !db || !fechaISO) return;
-  update(ref(db, `jornadasPorFecha/${fechaISO}`), {
-    ...datosJornada,
-    actualizadoEn: Date.now()
-  }).catch((err) => console.warn('Error guardando jornada por fecha:', err));
 }
 
 function guardarHistorialLocalSolo() {
@@ -1240,7 +1174,6 @@ function aplicarActualizacionJornada() {
   if (!state.valoresJornadaPendientes) return;
   const { pollo, cerdo, mixto, costoBaseReferencia, baseMateo, baseRafael } = state.valoresJornadaPendientes;
   const fuePrimeraApertura = !state.jornadaIniciada;
-  const hoyISO = obtenerFechaHoyISO();
 
   state.inventario = { pollo, cerdo, mixto };
   state.costoBaseReferencia = costoBaseReferencia;
@@ -1250,14 +1183,6 @@ function aplicarActualizacionJornada() {
   state.valoresJornadaPendientes = null;
   desbloquearAudio();
   guardarHistorialLocal();
-  guardarJornadaPorFechaFirebase(hoyISO, {
-    fechaISO: hoyISO,
-    fecha: obtenerFechaFormateada(hoyISO),
-    inventarioAsignado: { pollo, cerdo, mixto },
-    costoBaseReferencia,
-    basesDomiciliarios: { Mateo: baseMateo, Rafael: baseRafael },
-    jornadaIniciada: true
-  });
 
   setModalVisible('confirmUpdateJornadaModal', false);
   setModalVisible('soldOutModal', false);
@@ -1410,7 +1335,7 @@ function recalcularTotalForm() {
   }
 }
 
-async function validarYCrearPedido(datos) {
+function validarYCrearPedido(datos) {
   if (inventarioAgotado()) {
     verificarVentaTotal();
     return false;
@@ -1451,10 +1376,9 @@ async function validarYCrearPedido(datos) {
   const descuentoFamiliar = precioUnitario === PRECIO_PASTEL_FAMILIAR;
   const fechaInfo = extraerPartesFecha(datos.fechaISO || obtenerFechaHoyISO());
   const quedaAgotadoConEstePedido = inventarioAgotado();
-  const idUnico = await generarIdPedidoAtomico(fechaInfo.iso);
 
   const nuevoPedido = {
-    id: idUnico,
+    id: generarIdPedido(fechaInfo.iso),
     fecha: obtenerFechaFormateada(fechaInfo.iso),
     fechaISO: fechaInfo.iso,
     cliente: datos.cliente,
@@ -1462,16 +1386,16 @@ async function validarYCrearPedido(datos) {
     domicilioValor,
     precioUnitario,
     descuentoFamiliar,
-    cerdo: nonNegInt(datos.cerdo),
-    pollo: nonNegInt(datos.pollo),
-    mixto: nonNegInt(datos.mixto),
-    totalPasteles: nonNegInt(totalPasteles),
+    cerdo: datos.cerdo,
+    pollo: datos.pollo,
+    mixto: datos.mixto,
+    totalPasteles,
     direccion: datos.direccion,
     telefono: datos.telefono,
     estado: 'Pendiente',
     listoEnCocina: false,
     enCamino: false,
-    valor: (nonNegInt(totalPasteles) * precioUnitario) + nonNegInt(domicilioValor),
+    valor: (totalPasteles * precioUnitario) + domicilioValor,
     medioPago: datos.medioPago || 'Efectivo',
     estadoCompra: datos.estadoCompra || 'Debe',
     obs: datos.obs || '',
@@ -1479,7 +1403,7 @@ async function validarYCrearPedido(datos) {
     creadoEn: Date.now()
   };
 
-  if (!state.pedidos.some((p) => p.id === nuevoPedido.id)) {
+  if (!state.firebaseReady) {
     state.pedidos.push(nuevoPedido);
   }
   guardarHistorialLocal();
@@ -1506,7 +1430,7 @@ async function validarYCrearPedido(datos) {
   return nuevoPedido;
 }
 
-async function registrarPedidoManual() {
+function registrarPedidoManual() {
   if (inventarioAgotado()) {
     verificarVentaTotal();
     return;
@@ -1519,6 +1443,7 @@ async function registrarPedidoManual() {
   const medioPago = dom.cliPago.value;
   const estadoCompra = dom.cliEstadoCompra.value;
   const obs = dom.cliObs.value.trim();
+  const precioUnitario = obtenerPrecioUnitarioActualFormulario();
   const { pollo, cerdo, mixto, domicilio } = leerCantidadesFormulario();
 
   if (!cliente || !telefono || !direccion) {
@@ -1526,8 +1451,8 @@ async function registrarPedidoManual() {
     return;
   }
 
-  const creado = await validarYCrearPedido({
-    fechaISO, cliente, telefono, direccion, medioPago, estadoCompra, domicilio, pollo, cerdo, mixto, obs
+  const creado = validarYCrearPedido({
+    fechaISO, cliente, telefono, direccion, medioPago, estadoCompra, domicilio, pollo, cerdo, mixto, obs, precioUnitario
   });
 
   if (creado) {
@@ -1537,8 +1462,33 @@ async function registrarPedidoManual() {
     dom.cantCerdo.value = 0;
     dom.cantMixto.value = 0;
     dom.valorDomicilio.value = 0;
+    state.descuentoFamiliarActivo = false;
+    sincronizarBotonDescuentoFamiliar();
     recalcularTotalForm();
     mostrarToast(`✅ Pedido ${creado.id} guardado (${creado.fecha}) y enviado a cola.`, 'success');
+  }
+}
+
+function simularRegistroDesdeSheets() {
+  if (inventarioAgotado()) {
+    verificarVentaTotal();
+    return;
+  }
+
+  const base = MUESTRAS_SHEETS[Math.floor(Math.random() * MUESTRAS_SHEETS.length)];
+  let pollo = Math.min(base.pollo, state.inventario.pollo);
+  let cerdo = Math.min(base.cerdo, state.inventario.cerdo);
+  let mixto = Math.min(base.mixto, state.inventario.mixto);
+
+  if (pollo + cerdo + mixto === 0) {
+    if (state.inventario.pollo > 0) pollo = 1;
+    else if (state.inventario.cerdo > 0) cerdo = 1;
+    else if (state.inventario.mixto > 0) mixto = 1;
+  }
+
+  const creado = validarYCrearPedido({ ...base, pollo, cerdo, mixto });
+  if (creado) {
+    mostrarToast(`📊 Pedido simulado: ${creado.id} (${creado.cliente})`, 'info');
   }
 }
 
@@ -1773,13 +1723,10 @@ function obtenerClaseEstadoPedido(estado) {
 // VISTA 1: COCINA / ALISTAMIENTO
 // =========================================================================
 function renderizarCocina() {
-  const hoyISO = obtenerFechaHoyISO();
-  const pedidosHoy = state.pedidos.filter((p) => (p.fechaISO || hoyISO) === hoyISO);
-
-  const enCola = pedidosHoy.filter((p) => p.estado === 'Pendiente' && !p.listoEnCocina);
-  const listos = pedidosHoy.filter((p) => p.estado === 'Pendiente' && p.listoEnCocina);
-  const enReparto = pedidosHoy.filter((p) => esPedidoEnRutaOAsignado(p));
-  const entregados = pedidosHoy.filter((p) => p.estado === 'Entregado');
+  const enCola = state.pedidos.filter((p) => p.estado === 'Pendiente' && !p.listoEnCocina);
+  const listos = state.pedidos.filter((p) => p.estado === 'Pendiente' && p.listoEnCocina);
+  const enReparto = state.pedidos.filter((p) => esPedidoEnRutaOAsignado(p));
+  const entregados = state.pedidos.filter((p) => p.estado === 'Entregado');
 
   dom.countCola.textContent = enCola.length;
   dom.countListos.textContent = listos.length;
@@ -2876,6 +2823,7 @@ function registrarEventos() {
         case 'dismiss-sold-out': cerrarAvisoVentaTotal(); break;
         case 'reopen-sold-out': reabrirAvisoVentaTotal(); break;
         case 'restart-production': reiniciarNuevaProduccion(); break;
+        case 'simulate-sheets': simularRegistroDesdeSheets(); break;
         case 'export-excel': exportarReporteExcel(); break;
         case 'repeat-voice': repetirVozActual(); break;
         case 'print-ticket': imprimirTicketPedido(orderId); break;
