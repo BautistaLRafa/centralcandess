@@ -1642,7 +1642,6 @@ function renderizarDetallePedidoSeleccionado() {
       </div>
     </div>
   `;
-}
 
 // =========================================================================
 // EDICIÓN DE PEDIDOS (AJUSTANDO INVENTARIO, DESCUENTOS Y TOTALES)
