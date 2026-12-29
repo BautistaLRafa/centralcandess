@@ -76,9 +76,11 @@ const state = {
   domiciliarioActivo: null,
   subVistaDomiActual: 'disponibles',
   pedidoPendienteDevolverId: null,
-  pedidoPendienteCancelarId: null,
+ pedidoPendienteCancelarId: null,
   valoresJornadaPendientes: null,
   descuentoFamiliarActivo: false,
+  precioPersonalizadoActivo: false,
+  precioPersonalizadoValor: null,
   filtroHistorialModo: 'hoy',
   filtroHistorialFecha: '',
   busquedaHistorial: '',
@@ -127,7 +129,102 @@ function obtenerPrecioPastelPedido(pedido) {
 }
 
 function obtenerPrecioUnitarioActualFormulario() {
+  if (state.precioPersonalizadoActivo && Number(state.precioPersonalizadoValor) > 0) {
+    return Number(state.precioPersonalizadoValor);
+  }
   return state.descuentoFamiliarActivo ? PRECIO_PASTEL_FAMILIAR : PRECIO_PASTEL_NORMAL;
+}
+
+function sincronizarBotonesDescuento() {
+  const precioActual = obtenerPrecioUnitarioActualFormulario();
+
+  if (dom.btnDescuentoFamiliar) {
+    const activoFam = state.descuentoFamiliarActivo && !state.precioPersonalizadoActivo;
+    dom.btnDescuentoFamiliar.setAttribute('aria-pressed', activoFam ? 'true' : 'false');
+    dom.btnDescuentoFamiliar.classList.toggle('candelaria-btn-primary', activoFam);
+    dom.btnDescuentoFamiliar.classList.toggle('candelaria-btn-secondary', !activoFam);
+    dom.btnDescuentoFamiliar.classList.toggle('text-[#091406]', activoFam);
+    dom.btnDescuentoFamiliar.classList.toggle('text-[#e5c100]', !activoFam);
+  }
+
+  if (dom.btnDescuentoPersonalizado) {
+    const activoPers = state.precioPersonalizadoActivo && Number(state.precioPersonalizadoValor) > 0;
+    dom.btnDescuentoPersonalizado.setAttribute('aria-pressed', activoPers ? 'true' : 'false');
+    dom.btnDescuentoPersonalizado.classList.toggle('candelaria-btn-primary', activoPers);
+    dom.btnDescuentoPersonalizado.classList.toggle('candelaria-btn-secondary', !activoPers);
+    dom.btnDescuentoPersonalizado.classList.toggle('text-[#091406]', activoPers);
+    dom.btnDescuentoPersonalizado.classList.toggle('text-amber-200', !activoPers);
+  }
+
+  if (dom.labelDescuentoPersonalizado) {
+    dom.labelDescuentoPersonalizado.textContent = (state.precioPersonalizadoActivo && Number(state.precioPersonalizadoValor) > 0)
+      ? `Precio Especial (${formatMoney(state.precioPersonalizadoValor)})`
+      : 'Precio Personalizado';
+  }
+
+  if (dom.orderPricingInfo) {
+    if (state.precioPersonalizadoActivo && Number(state.precioPersonalizadoValor) > 0) {
+      dom.orderPricingInfo.innerHTML = `Precio personalizado activo: <strong>${formatMoney(precioActual)} c/u</strong> • Normal: $22.000 • Familiar: $18.000.`;
+    } else if (state.descuentoFamiliarActivo) {
+      dom.orderPricingInfo.innerHTML = `Descuento familiar activo: <strong>$18.000 c/u</strong> • Normal: $22.000 • También puedes fijar un precio especial.`;
+    } else {
+      dom.orderPricingInfo.innerHTML = `Precio unitario normal: <strong>$22.000</strong> • Descuento familiar: <strong>$18.000</strong> • O define tu propio precio.`;
+    }
+  }
+
+  document.querySelectorAll('.flavor-unit-price').forEach((el) => {
+    el.textContent = `${formatMoney(precioActual)} c/u`;
+  });
+}
+
+function alternarDescuentoFamiliar() {
+  state.precioPersonalizadoActivo = false;
+  state.precioPersonalizadoValor = null;
+  state.descuentoFamiliarActivo = !state.descuentoFamiliarActivo;
+  sincronizarBotonesDescuento();
+  recalcularTotalForm();
+  mostrarToast(
+    state.descuentoFamiliarActivo
+      ? '👨‍👩‍👧‍👦 Descuento familiar activado ($18.000 por pastel).'
+      : '🏷️ Precio normal restaurado ($22.000 por pastel).',
+    'info',
+    2400
+  );
+}
+
+function solicitarPrecioPersonalizado() {
+  if (state.precioPersonalizadoActivo && Number(state.precioPersonalizadoValor) > 0) {
+    state.precioPersonalizadoActivo = false;
+    state.precioPersonalizadoValor = null;
+    sincronizarBotonesDescuento();
+    recalcularTotalForm();
+    mostrarToast('🏷️ Precio personalizado desactivado. Volviste al precio estándar.', 'info', 2400);
+    return;
+  }
+
+  const sugerido = state.precioPersonalizadoValor || 15000;
+  const entrada = window.prompt(
+    '¿A cómo deseas dejar cada pastel? (Ejemplo: 15000 o 15 para $15.000)',
+    String(sugerido)
+  );
+  if (entrada === null) return;
+
+  const limpio = String(entrada).replace(/[^\d]/g, '');
+  let valor = Number(limpio);
+  if (!Number.isFinite(valor) || valor <= 0) {
+    mostrarToast('⚠️ Ingresa un precio válido mayor a 0.', 'warning');
+    return;
+  }
+  if (valor < 1000) {
+    valor *= 1000;
+  }
+
+  state.descuentoFamiliarActivo = false;
+  state.precioPersonalizadoActivo = true;
+  state.precioPersonalizadoValor = valor;
+  sincronizarBotonesDescuento();
+  recalcularTotalForm();
+  mostrarToast(`🏷️ Pasteles configurados a ${formatMoney(valor)} c/u para este pedido.`, 'success', 2800);
 }
 
 // =========================================================================
@@ -459,6 +556,7 @@ function cacheDomElements() {
     'textoEquilibrio', 'btnAdminAjustar', 'btnAdminReiniciar', 'mainNav',
     'countCola', 'countListos', 'countReparto', 'countEntregados', 'kitchenStage',
     'orderPricingInfo', 'btnDescuentoFamiliar', 'labelDescuentoFamiliar',
+    'btnDescuentoPersonalizado', 'labelDescuentoPersonalizado',
     'formTotalDisplay', 'orderForm', 'btnSubmitOrder',
     'cliFechaPedido', 'cliNombre', 'cliTel', 'cliDir', 'cantPollo', 'cantCerdo', 'cantMixto',
     'valorDomicilio', 'cliPago', 'cliEstadoCompra', 'cliObs',
@@ -1019,6 +1117,8 @@ function confirmarReinicioSistema() {
   state.jornadaIniciada = false;
   state.avisoVentaTotalMostrado = false;
   state.descuentoFamiliarActivo = false;
+  state.precioPersonalizadoActivo = false;
+  state.precioPersonalizadoValor = null;
   state.pedidos = [];
   state.costos = [];
   state.secuenciaOrden = 1;
@@ -1032,7 +1132,7 @@ function confirmarReinicioSistema() {
   if (dom.sheetsSearchInput) dom.sheetsSearchInput.value = '';
 
   resetearTodoFirebase();
-  sincronizarBotonDescuentoFamiliar();
+  sincronizarBotonesDescuento();
   precargarFormularioJornada();
   actualizarBarraInventario();
   recalcularTotalForm();
@@ -2800,8 +2900,9 @@ function registrarEventos() {
       const costId = actionBtn.getAttribute('data-cost-id');
 
       switch (action) {
-        case 'toggle-sidebar': alternarSidebar(); break;
+       case 'toggle-sidebar': alternarSidebar(); break;
         case 'toggle-family-discount': alternarDescuentoFamiliar(); break;
+        case 'set-custom-discount': solicitarPrecioPersonalizado(); break;
         case 'preview-voice': probarVozActual(); break;
         case 'request-logout': solicitarSalirRol(); break;
         case 'cancel-logout': cerrarModalSalirRol(); break;
