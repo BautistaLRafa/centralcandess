@@ -1392,31 +1392,6 @@ function cambiarVista(vista) {
 // =========================================================================
 // REGISTRO DE PEDIDOS, DESCUENTO FAMILIAR, SELECCIÓN EN TABLA Y EDICIÓN
 // =========================================================================
-function sincronizarBotonDescuentoFamiliar() {
-  const activo = Boolean(state.descuentoFamiliarActivo);
-  if (dom.btnDescuentoFamiliar) {
-    dom.btnDescuentoFamiliar.setAttribute('aria-pressed', String(activo));
-    dom.btnDescuentoFamiliar.className = activo
-      ? 'bg-[#5b8c2a] hover:bg-[#6ba333] text-[#f4f4e6] border border-[#a7e068] font-extrabold px-4 py-2.5 rounded-2xl text-xs sm:text-sm transition cursor-pointer flex items-center gap-2 shadow'
-      : 'candelaria-btn-secondary border-[#e5c100]/45 text-[#e5c100] font-extrabold px-4 py-2.5 rounded-2xl text-xs sm:text-sm transition cursor-pointer flex items-center gap-2';
-  }
-  if (dom.labelDescuentoFamiliar) {
-    dom.labelDescuentoFamiliar.textContent = activo
-      ? 'Familiar Activo ($18.000)'
-      : 'Descuento Familiar ($18.000)';
-  }
-  const etiquetaPrecio = activo
-    ? `${formatMoney(PRECIO_PASTEL_FAMILIAR)} c/u`
-    : `${formatMoney(PRECIO_PASTEL_NORMAL)} c/u`;
-  document.querySelectorAll('.flavor-unit-price').forEach((el) => {
-    el.textContent = etiquetaPrecio;
-  });
-  if (dom.orderPricingInfo) {
-    dom.orderPricingInfo.innerHTML = activo
-      ? 'Precio activo: <strong>Descuento Familiar a $18.000 c/u</strong> (Normal: $22.000).'
-      : 'Precio unitario normal: <strong>$22.000</strong> • Descuento familiar: <strong>$18.000</strong> (Pollo, Cerdo o Mixto).';
-  }
-}
 
 function leerCantidadesFormulario() {
   return {
@@ -3022,7 +2997,6 @@ window.addEventListener('DOMContentLoaded', () => {
   cargarHistorialLocal();
   aplicarEstadoSidebar();
   actualizarVisibilidadSimularPedido();
-  sincronizarBotonDescuentoFamiliar();
   actualizarRelojBarraSuperior();
   setInterval(actualizarRelojBarraSuperior, 1000);
   if ('speechSynthesis' in window) {
