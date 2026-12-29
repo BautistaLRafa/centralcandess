@@ -246,31 +246,6 @@ function solicitarPrecioPersonalizado() {
   alternarDescuentoChip('especial');
 }
 
-  const sugerido = state.precioPersonalizadoValor || 15000;
-  const entrada = window.prompt(
-    '¿A cómo deseas dejar cada pastel? (Ejemplo: 15000 o 15 para $15.000)',
-    String(sugerido)
-  );
-  if (entrada === null) return;
-
-  const limpio = String(entrada).replace(/[^\d]/g, '');
-  let valor = Number(limpio);
-  if (!Number.isFinite(valor) || valor <= 0) {
-    mostrarToast('⚠️ Ingresa un precio válido mayor a 0.', 'warning');
-    return;
-  }
-  if (valor < 1000) {
-    valor *= 1000;
-  }
-
-  state.descuentoFamiliarActivo = false;
-  state.precioPersonalizadoActivo = true;
-  state.precioPersonalizadoValor = valor;
-  sincronizarBotonesDescuento();
-  recalcularTotalForm();
-  mostrarToast(`🏷️ Pasteles configurados a ${formatMoney(valor)} c/u para este pedido.`, 'success', 2800);
-}
-
 // =========================================================================
 // FIREBASE REALTIME DATABASE: INICIALIZACIÓN Y SINCRONIZACIÓN EN TIEMPO REAL
 // =========================================================================
