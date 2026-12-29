@@ -154,16 +154,71 @@
   </div>
 
   <!-- MODAL PARA EDITAR PEDIDO -->
+ <!-- MODAL PARA EDITAR PEDIDO -->
   <div id="editOrderModal" class="no-print hidden fixed inset-0 bg-[#050d03]/85 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
     <div class="candelaria-card rounded-3xl max-w-xl w-full p-6 shadow-2xl space-y-4 my-auto">
-      <div class="flex items-center justify-between border-b border-[#2b4d16] pb-3">
+      <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-[#2b4d16] pb-3">
         <div>
           <h3 class="text-xl font-black text-[#e5c100]">Editar Pedido <span id="editOrderIdLabel" class="text-white"></span></h3>
-          <p class="text-xs text-[#c4d0b8]">Modifica los datos del cliente, cantidades o pago. El inventario se ajusta automáticamente.</p>
+          <p id="editOrderPricingInfo" class="text-xs text-[#c4d0b8] mt-1">Precio unitario normal: <strong>$22.000</strong> • Selecciona un chip de descuento si aplica.</p>
         </div>
-        <button type="button" data-action="close-edit-order-modal" class="candelaria-btn-secondary w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer">
-          <i class="bi bi-x-lg"></i>
-        </button>
+        <div class="flex items-start gap-2 shrink-0">
+          <div class="flex flex-col items-end gap-2">
+            <div class="flex flex-wrap items-center justify-end gap-1.5">
+              <button
+                type="button"
+                id="editBtnDescClienteFiel"
+                data-action="toggle-edit-discount"
+                data-discount-key="cliente_fiel"
+                aria-pressed="false"
+                class="bg-[#050804] hover:bg-[#1a1026] border border-purple-500/40 rounded-xl px-2.5 py-1 text-center transition cursor-pointer flex flex-col items-center leading-tight"
+              >
+                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-700/80 text-purple-100">Cliente fiel</span>
+                <span class="text-[11px] font-black text-white mt-0.5">-$2.000</span>
+              </button>
+              <button
+                type="button"
+                id="editBtnDescFamiliar"
+                data-action="toggle-edit-discount"
+                data-discount-key="familiar"
+                aria-pressed="false"
+                class="bg-[#050804] hover:bg-[#0d1d2e] border border-blue-500/40 rounded-xl px-2.5 py-1 text-center transition cursor-pointer flex flex-col items-center leading-tight"
+              >
+                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-700/80 text-blue-100">Familiar</span>
+                <span class="text-[11px] font-black text-white mt-0.5">-$3.000</span>
+              </button>
+              <button
+                type="button"
+                id="editBtnDescEspecial"
+                data-action="toggle-edit-discount"
+                data-discount-key="especial"
+                aria-pressed="false"
+                class="bg-[#050804] hover:bg-[#2b140d] border border-orange-500/40 rounded-xl px-2.5 py-1 text-center transition cursor-pointer flex flex-col items-center leading-tight"
+              >
+                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-orange-800/80 text-orange-100">Especial</span>
+                <span class="text-[11px] font-black text-white mt-0.5">-$4.000</span>
+              </button>
+              <button
+                type="button"
+                id="editBtnDescPromo"
+                data-action="toggle-edit-discount"
+                data-discount-key="promo"
+                aria-pressed="false"
+                class="bg-[#050804] hover:bg-[#2b2208] border border-amber-500/40 rounded-xl px-2.5 py-1 text-center transition cursor-pointer flex flex-col items-center leading-tight"
+              >
+                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-600/80 text-amber-50">Promo</span>
+                <span class="text-[11px] font-black text-white mt-0.5">-$6.000</span>
+              </button>
+            </div>
+            <div id="editTotalBox" class="candelaria-surface border border-[#6f9b32]/60 px-3.5 py-1.5 rounded-xl text-right transition-colors">
+              <span class="text-[11px] text-[#b8c4ab] block">Total Pedido</span>
+              <span id="editTotalDisplay" class="text-xl font-black text-[#a7e068] transition-colors">$0</span>
+            </div>
+          </div>
+          <button type="button" data-action="close-edit-order-modal" class="candelaria-btn-secondary w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer shrink-0">
+            <i class="bi bi-x-lg"></i>
+          </button>
+        </div>
       </div>
 
       <form id="editOrderForm" class="space-y-4">
