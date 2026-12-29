@@ -72,6 +72,7 @@ const state = {
   pedidoSeleccionadoId: null,
   pedidosExpandidosDomi: [],
   pedidoPendienteEditarId: null,
+  editDescuentoActivoKey: null,
   usuarioActivo: null,
   domiciliarioActivo: null,
   subVistaDomiActual: 'disponibles',
@@ -563,10 +564,12 @@ function cacheDomElements() {
     'confirmLogoutRoleModal', 'confirmCurrentRoleLabel',
     'confirmResetSystemModal',
     'confirmUpdateJornadaModal', 'confirmUpdateJornadaText',
-    'cancelOrderModal', 'cancelOrderIdLabel', 'cancelOrderClientLabel', 'cancelOrderReason',
-    'editOrderModal', 'editOrderForm', 'editOrderIdLabel', 'editCliNombre', 'editCliTel',
-    'editCliDir', 'editCantPollo', 'editCantCerdo', 'editCantMixto', 'editValorDomi',
-    'editMedioPago', 'editEstadoCompra', 'editCliObs',
+    'cancelOrderModal', 'cancelOrderIdLabel', 'cancelOrderClientLabel',
+    'cancelOrderReason', 'editOrderModal', 'editOrderForm', 'editOrderIdLabel',
+    'editOrderPricingInfo', 'editBtnDescClienteFiel', 'editBtnDescFamiliar',
+    'editBtnDescEspecial', 'editBtnDescPromo', 'editTotalBox', 'editTotalDisplay',
+    'editCliNombre', 'editCliTel', 'editCliDir', 'editCantPollo', 'editCantCerdo',
+    'editCantMixto', 'editValorDomi', 'editMedioPago', 'editEstadoCompra', 'editCliObs',
     'soldOutModal', 'soldOutSummary', 'btnSoldOutBanner',
     'confirmDriverModal', 'confirmCurrentDriver', 'confirmReturnQueueModal',
     'confirmReturnOrderId', 'modalTitle', 'modalSubtitle', 'initPollo', 'initCerdo',
@@ -1649,14 +1652,12 @@ function renderizarDetallePedidoSeleccionado() {
   `;
 }
 
-// =========================================================================
-// EDICIÓN DE PEDIDOS (AJUSTANDO INVENTARIO Y TOTALES)
-// =========================================================================
 function abrirModalEditarPedido(id) {
   const pedido = state.pedidos.find((p) => p.id === id);
   if (!pedido || pedido.estado === 'Cancelado') return;
 
   state.pedidoPendienteEditarId = pedido.id;
+  state.editDescuentoActivoKey = inferirDescuentoKeyDesdePedido(pedido);
   dom.editOrderIdLabel.textContent = `#${pedido.id}`;
   dom.editCliNombre.value = pedido.cliente;
   dom.editCliTel.value = pedido.telefono;
@@ -1668,11 +1669,14 @@ function abrirModalEditarPedido(id) {
   dom.editMedioPago.value = pedido.medioPago || 'Efectivo';
   dom.editEstadoCompra.value = pedido.estadoCompra || 'Debe';
   dom.editCliObs.value = pedido.obs || '';
+  sincronizarChipsEdicionPedido();
+  recalcularTotalEdicionPedido();
   setModalVisible('editOrderModal', true);
 }
 
 function cerrarModalEditarPedido() {
   state.pedidoPendienteEditarId = null;
+  state.editDescuentoActivoKey = null;
   setModalVisible('editOrderModal', false);
 }
 
@@ -1714,7 +1718,9 @@ function guardarEdicionPedido() {
     state.inventario[sabor] = state.inventario[sabor] + nonNegInt(pedido[sabor]) - nuevasCant[sabor];
   });
 
-  const precioUnitario = obtenerPrecioPastelPedido(pedido);
+  const cfgDesc = state.editDescuentoActivoKey ? (TIPOS_DESCUENTO[state.editDescuentoActivoKey] || null) : null;
+  const precioUnitario = obtenerPrecioUnitarioEdicion();
+  const totalPasteles = nuevoPollo + nuevoCerdo + nuevoMixto;
   const cambios = {
     cliente,
     telefono,
@@ -1722,11 +1728,13 @@ function guardarEdicionPedido() {
     pollo: nuevoPollo,
     cerdo: nuevoCerdo,
     mixto: nuevoMixto,
-    totalPasteles: nuevoPollo + nuevoCerdo + nuevoMixto,
+    totalPasteles,
     domicilioValor: nuevoDomi,
     precioUnitario,
-    descuentoFamiliar: precioUnitario === PRECIO_PASTEL_FAMILIAR,
-    valor: ((nuevoPollo + nuevoCerdo + nuevoMixto) * precioUnitario) + nuevoDomi,
+    descuentoTipo: cfgDesc ? cfgDesc.key : null,
+    descuentoMonto: cfgDesc ? cfgDesc.monto : 0,
+    descuentoFamiliar: cfgDesc ? cfgDesc.key === 'familiar' : false,
+    valor: (totalPasteles * precioUnitario) + nuevoDomi,
     medioPago: nuevoMedioPago,
     estadoCompra: nuevoEstadoCompra,
     obs: nuevaObs
@@ -1734,12 +1742,237 @@ function guardarEdicionPedido() {
 
   Object.assign(pedido, cambios);
   guardarHistorialLocal();
+  sincronizarJornadaFirebase();
   actualizarPedidoFirebase(pedido.id, cambios);
   actualizarBarraInventario();
   actualizarTodasLasVistas();
   verificarVentaTotal();
   cerrarModalEditarPedido();
   mostrarToast(`✅ Pedido ${pedido.id} actualizado y sincronizado.`, 'success');
+}
+
+  if (dom.formTotalBox) {
+    const allBorder = ['border-[#6f9b32]/60', 'border-emerald-400/40', ...Object.values(TIPOS_DESCUENTO).map((c) => c.totalBorder)];
+    allBorder.forEach((cls) => dom.formTotalBox.classList.remove(cls));
+    dom.formTotalBox.classList.add(cfgActivo ? cfgActivo.totalBorder : 'border-emerald-400/40');
+  }
+
+  if (dom.orderPricingInfo) {
+    if (cfgActivo) {
+      dom.orderPricingInfo.innerHTML = `Descuento <strong>${cfgActivo.label} (-${formatMoney(cfgActivo.monto)})</strong> activo • Precio unitario: <strong>${formatMoney(precioActual)} c/u</strong>.`;
+    } else {
+      dom.orderPricingInfo.innerHTML = 'Precio unitario normal: <strong>$22.000</strong> • Selecciona un chip de descuento si aplica.';
+    }
+  }
+}
+
+function inferirDescuentoKeyDesdePedido(pedido) {
+  if (!pedido) return null;
+  if (pedido.descuentoTipo && TIPOS_DESCUENTO[pedido.descuentoTipo]) {
+    return pedido.descuentoTipo;
+  }
+  const precio = obtenerPrecioPastelPedido(pedido);
+  const diff = PRECIO_PASTEL_NORMAL - precio;
+  if (diff === 2000) return 'cliente_fiel';
+  if (diff === 3000 || pedido.descuentoFamiliar) return 'familiar';
+  if (diff === 4000) return 'especial';
+  if (diff === 6000) return 'promo';
+  return null;
+}
+
+function obtenerPrecioUnitarioEdicion() {
+  const cfg = state.editDescuentoActivoKey ? (TIPOS_DESCUENTO[state.editDescuentoActivoKey] || null) : null;
+  return cfg ? Math.max(0, PRECIO_PASTEL_NORMAL - cfg.monto) : PRECIO_PASTEL_NORMAL;
+}
+
+function sincronizarChipsEdicionPedido() {
+  const cfgActivo = state.editDescuentoActivoKey ? (TIPOS_DESCUENTO[state.editDescuentoActivoKey] || null) : null;
+  const precioActual = obtenerPrecioUnitarioEdicion();
+
+  Object.values(TIPOS_DESCUENTO).forEach((cfg) => {
+    const btn = document.getElementById(`edit${cfg.btnId.slice(3)}`);
+    if (!btn) return;
+    const activo = Boolean(cfgActivo && cfgActivo.key === cfg.key);
+    btn.setAttribute('aria-pressed', activo ? 'true' : 'false');
+    cfg.activeRing.split(' ').forEach((cls) => btn.classList.toggle(cls, activo));
+  });
+
+  if (dom.editTotalDisplay) {
+    const allText = ['text-[#a7e068]', 'text-emerald-300', ...Object.values(TIPOS_DESCUENTO).map((c) => c.totalText)];
+    allText.forEach((cls) => dom.editTotalDisplay.classList.remove(cls));
+    dom.editTotalDisplay.classList.add(cfgActivo ? cfgActivo.totalText : 'text-emerald-300');
+  }
+
+  if (dom.editTotalBox) {
+    const allBorder = ['border-[#6f9b32]/60', 'border-emerald-400/40', ...Object.values(TIPOS_DESCUENTO).map((c) => c.totalBorder)];
+    allBorder.forEach((cls) => dom.editTotalBox.classList.remove(cls));
+    dom.editTotalBox.classList.add(cfgActivo ? cfgActivo.totalBorder : 'border-emerald-400/40');
+  }
+
+  if (dom.editOrderPricingInfo) {
+    if (cfgActivo) {
+      dom.editOrderPricingInfo.innerHTML = `Descuento <strong>${cfgActivo.label} (-${formatMoney(cfgActivo.monto)})</strong> activo • Precio unitario: <strong>${formatMoney(precioActual)} c/u</strong>.`;
+    } else {
+      dom.editOrderPricingInfo.innerHTML = 'Precio unitario normal: <strong>$22.000</strong> • Selecciona un chip de descuento si aplica.';
+    }
+  }
+}
+
+function recalcularTotalEdicionPedido() {
+  if (!dom.editTotalDisplay) return;
+  const pollo = nonNegInt(dom.editCantPollo && dom.editCantPollo.value);
+  const cerdo = nonNegInt(dom.editCantCerdo && dom.editCantCerdo.value);
+  const mixto = nonNegInt(dom.editCantMixto && dom.editCantMixto.value);
+  const domi = nonNegInt(dom.editValorDomi && dom.editValorDomi.value);
+  const precio = obtenerPrecioUnitarioEdicion();
+  dom.editTotalDisplay.textContent = formatMoney(((pollo + cerdo + mixto) * precio) + domi);
+}
+
+function alternarDescuentoEdicionChip(key) {
+  if (!TIPOS_DESCUENTO[key]) return;
+  state.editDescuentoActivoKey = state.editDescuentoActivoKey === key ? null : key;
+  sincronizarChipsEdicionPedido();
+  recalcularTotalEdicionPedido();
+}
+
+function abrirModalEditarPedido(id) {
+  const pedido = state.pedidos.find((p) => p.id === id);
+  if (!pedido) return;
+  state.pedidoPendienteEditarId = pedido.id;
+  state.editDescuentoActivoKey = inferirDescuentoKeyDesdePedido(pedido);
+
+  if (dom.editOrderIdLabel) dom.editOrderIdLabel.textContent = `#${pedido.id}`;
+  if (dom.editCliNombre) dom.editCliNombre.value = pedido.cliente || '';
+  if (dom.editCliTel) dom.editCliTel.value = pedido.telefono || '';
+  if (dom.editCliDir) dom.editCliDir.value = pedido.direccion || '';
+  if (dom.editCantPollo) dom.editCantPollo.value = nonNegInt(pedido.pollo);
+  if (dom.editCantCerdo) dom.editCantCerdo.value = nonNegInt(pedido.cerdo);
+  if (dom.editCantMixto) dom.editCantMixto.value = nonNegInt(pedido.mixto);
+  if (dom.editValorDomi) dom.editValorDomi.value = nonNegInt(pedido.domicilioValor);
+  if (dom.editMedioPago) dom.editMedioPago.value = pedido.medioPago || 'Efectivo';
+  if (dom.editEstadoCompra) dom.editEstadoCompra.value = pedido.estadoCompra || 'Debe';
+  if (dom.editCliObs) dom.editCliObs.value = pedido.obs || '';
+
+  sincronizarChipsEdicionPedido();
+  recalcularTotalEdicionPedido();
+  setModalVisible('editOrderModal', true);
+}
+
+function cerrarModalEditarPedido() {
+  state.pedidoPendienteEditarId = null;
+  state.editDescuentoActivoKey = null;
+  setModalVisible('editOrderModal', false);
+}
+
+function guardarEdicionPedido() {
+  const id = state.pedidoPendienteEditarId;
+  const pedido = state.pedidos.find((p) => p.id === id);
+  if (!pedido) return;
+
+  const pollo = nonNegInt(dom.editCantPollo && dom.editCantPollo.value);
+  const cerdo = nonNegInt(dom.editCantCerdo && dom.editCantCerdo.value);
+  const mixto = nonNegInt(dom.editCantMixto && dom.editCantMixto.value);
+  const totalPasteles = pollo + cerdo + mixto;
+  const domicilioValor = nonNegInt(dom.editValorDomi && dom.editValorDomi.value);
+
+  const cfgDesc = state.editDescuentoActivoKey ? (TIPOS_DESCUENTO[state.editDescuentoActivoKey] || null) : null;
+  const precioUnitario = obtenerPrecioUnitarioEdicion();
+  const valor = (totalPasteles * precioUnitario) + domicilioValor;
+
+  const cambios = {
+    cliente: (dom.editCliNombre && dom.editCliNombre.value.trim()) || pedido.cliente,
+    telefono: (dom.editCliTel && dom.editCliTel.value.trim()) || pedido.telefono,
+    direccion: (dom.editCliDir && dom.editCliDir.value.trim()) || pedido.direccion,
+    pollo,
+    cerdo,
+    mixto,
+    totalPasteles,
+    domicilioValor,
+    precioUnitario,
+    descuentoFamiliar: cfgDesc ? cfgDesc.key === 'familiar' : false,
+    descuentoTipo: cfgDesc ? cfgDesc.key : null,
+    descuentoMonto: cfgDesc ? cfgDesc.monto : 0,
+    valor,
+    medioPago: (dom.editMedioPago && dom.editMedioPago.value) || pedido.medioPago,
+    estadoCompra: (dom.editEstadoCompra && dom.editEstadoCompra.value) || pedido.estadoCompra,
+    obs: (dom.editCliObs && dom.editCliObs.value.trim()) || ''
+  };
+
+  Object.assign(pedido, cambios);
+  guardarHistorialLocal();
+  actualizarPedidoFirebase(pedido.id, cambios);
+  cerrarModalEditarPedido();
+  actualizarTodasLasVistas();
+  mostrarToast(`✅ Pedido ${pedido.id} actualizado (${formatMoney(valor)}).`, 'success');
+}
+
+function alternarResumenFilaPedido(id) {
+  state.pedidoSeleccionadoId = state.pedidoSeleccionadoId === id ? null : id;
+  renderizarTablaSheets();
+}
+
+function construirFilaResumenInline(p) {
+  const cfgDesc = inferirDescuentoKeyDesdePedido(p);
+  const etiquetaDesc = cfgDesc ? `${TIPOS_DESCUENTO[cfgDesc].label} (-${formatMoney(TIPOS_DESCUENTO[cfgDesc].monto)})` : 'Sin descuento';
+  const precioUnit = obtenerPrecioPastelPedido(p);
+
+  return `
+    <tr class="bg-[#051404]/95 border-b border-[#c88719]/40">
+      <td colspan="15" class="px-4 py-3 whitespace-normal">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div class="space-y-1 text-xs">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-black text-[#e5a93c]">Resumen #${escapeHtml(p.id)}</span>
+              <span class="text-white font-bold">${escapeHtml(p.cliente)}</span>
+              <span class="px-2 py-0.5 rounded bg-[#10320b] text-emerald-300 font-bold">${escapeHtml(etiquetaDesc)} • ${formatMoney(precioUnit)} c/u</span>
+              <span class="text-[#d6dec8]">Domicilio: <strong>${formatMoney(p.domicilioValor)}</strong></span>
+            </div>
+            <div class="text-[#d6dec8]/85">📍 ${escapeHtml(p.direccion)} • 📞 ${escapeHtml(p.telefono)} • 📌 ${escapeHtml(p.obs || p.motivoCancelacion || 'Sin observación')}</div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button type="button" data-action="edit-order" data-order-id="${escapeHtml(p.id)}" class="cc-gold-btn px-3 py-1.5 rounded-lg text-xs cursor-pointer">
+              ✏️ Editar Pedido
+            </button>
+            <button type="button" data-action="toggle-order-summary" data-order-id="${escapeHtml(p.id)}" class="bg-[#10320b] hover:bg-[#1a4712] text-[#f2f5e9] px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">
+              Cerrar
+            </button>
+          </div>
+        </div>
+      </td>
+    </tr>
+  `;
+}
+
+function renderizarTablaSheets() {
+  if (!dom.sheetsTableBody) return;
+  const lista = obtenerPedidosFiltrados();
+  if (!lista.length) {
+    dom.sheetsTableBody.innerHTML = '<tr><td colspan="15" class="py-8 px-4 text-center text-[#d6dec8]/75">Sin registros para el filtro.</td></tr>';
+    return;
+  }
+  dom.sheetsTableBody.innerHTML = lista.map((p) => {
+    const isSelected = state.pedidoSeleccionadoId === p.id;
+    const filaBase = `
+      <tr data-action="toggle-order-summary" data-order-id="${escapeHtml(p.id)}" class="hover:bg-[#10320b]/60 cursor-pointer ${isSelected ? 'bg-[#10320b]/80' : ''}">
+        <td class="py-2.5 px-3 font-extrabold text-[#e5a93c]">${escapeHtml(p.id)}</td>
+        <td class="py-2.5 px-3">${escapeHtml(p.fecha)}</td>
+        <td class="py-2.5 px-3 font-bold text-white">${escapeHtml(p.cliente)}</td>
+        <td class="py-2.5 px-3">${escapeHtml(p.domi || '-')}</td>
+        <td class="py-2.5 px-3 text-center">${p.cerdo}</td>
+        <td class="py-2.5 px-3 text-center">${p.pollo}</td>
+        <td class="py-2.5 px-3 text-center">${p.mixto}</td>
+        <td class="py-2.5 px-3 text-center font-black text-[#e5a93c]">${p.totalPasteles}</td>
+        <td class="py-2.5 px-3">${escapeHtml(p.direccion)}</td>
+        <td class="py-2.5 px-3">${escapeHtml(p.telefono)}</td>
+        <td class="py-2.5 px-3"><span class="status-badge ${obtenerClaseEstadoPedido(p.estado)}">${escapeHtml(p.estado)}</span></td>
+        <td class="py-2.5 px-3 font-black text-emerald-300">${formatMoney(p.valor)}</td>
+        <td class="py-2.5 px-3">${escapeHtml(p.medioPago)}</td>
+        <td class="py-2.5 px-3"><span class="status-badge ${p.estadoCompra === 'Pagado' ? 'buy-badge--pagado' : 'buy-badge--debe'}">${escapeHtml(p.estadoCompra)}</span></td>
+        <td class="py-2.5 px-3">${escapeHtml(p.obs || p.motivoCancelacion || '-')}</td>
+      </tr>
+    `;
+    return isSelected ? filaBase + construirFilaResumenInline(p) : filaBase;
+  }).join('');
 }
 
 // =========================================================================
@@ -2782,12 +3015,17 @@ function registrarEventos() {
     registrarPedidoManual();
   });
 
-  if (dom.editOrderForm) {
+ if (dom.editOrderForm) {
     dom.editOrderForm.addEventListener('submit', (e) => {
       e.preventDefault();
       guardarEdicionPedido();
     });
   }
+
+  ['editCantPollo', 'editCantCerdo', 'editCantMixto', 'editValorDomi'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('input', recalcularTotalEdicionPedido);
+  });
 
   if (dom.costForm) {
     dom.costForm.addEventListener('submit', (e) => {
@@ -2889,6 +3127,8 @@ function registrarEventos() {
       switch (action) {
         case 'toggle-sidebar': alternarSidebar(); break;
         case 'toggle-discount': alternarDescuentoChip(actionBtn.getAttribute('data-discount-key')); break;
+        case 'toggle-edit-discount': alternarDescuentoEdicionChip(actionBtn.getAttribute('data-discount-key')); break;
+        case 'toggle-order-summary': alternarResumenFilaPedido(orderId); break;
         case 'toggle-family-discount': alternarDescuentoFamiliar(); break;
         case 'set-custom-discount': solicitarPrecioPersonalizado(); break;
         case 'preview-voice': probarVozActual(); break;
