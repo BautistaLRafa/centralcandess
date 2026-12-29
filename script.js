@@ -1570,9 +1570,13 @@ function registrarPedidoManual() {
     dom.cantCerdo.value = 0;
     dom.cantMixto.value = 0;
     dom.valorDomicilio.value = 0;
+    state.descuentoActivoKey = null;
     state.descuentoFamiliarActivo = false;
-    sincronizarBotonDescuentoFamiliar();
-    recalcularTotalForm();
+    state.precioPersonalizadoActivo = false;
+    state.precioPersonalizadoValor = null;
+
+sincronizarBotonesDescuento();
+recalcularTotalForm();
     mostrarToast(`✅ Pedido ${creado.id} guardado (${creado.fecha}) y enviado a cola.`, 'success');
   }
 }
