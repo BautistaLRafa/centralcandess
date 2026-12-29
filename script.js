@@ -1589,16 +1589,9 @@ function seleccionarPedidoEnTabla(id) {
 
 function renderizarDetallePedidoSeleccionado() {
   if (!dom.selectedOrderCard) return;
-
-  const pedido = state.pedidoSeleccionadoId
-    ? state.pedidos.find((p) => p.id === state.pedidoSeleccionadoId)
-    : null;
-
-  if (!pedido) {
-    dom.selectedOrderCard.classList.add('hidden');
-    dom.selectedOrderCard.innerHTML = '';
-    return;
-  }
+  dom.selectedOrderCard.classList.add('hidden');
+  dom.selectedOrderCard.innerHTML = '';
+}
 
   const puedeEditarOCancelar = pedido.estado !== 'Cancelado';
   const saboresTexto = [
@@ -1829,31 +1822,61 @@ function alternarResumenFilaPedido(id) {
 }
 
 function construirFilaResumenInline(p) {
-  const cfgDesc = inferirDescuentoKeyDesdePedido(p);
-  const etiquetaDesc = cfgDesc ? `${TIPOS_DESCUENTO[cfgDesc].label} (-${formatMoney(TIPOS_DESCUENTO[cfgDesc].monto)})` : 'Sin descuento';
+  const puedeEditarOCancelar = p.estado !== 'Cancelado';
+  const saboresTexto = [
+    p.pollo > 0 ? `${p.pollo} Pollo` : '',
+    p.cerdo > 0 ? `${p.cerdo} Cerdo` : '',
+    p.mixto > 0 ? `${p.mixto} Mixto` : ''
+  ].filter(Boolean).join(' • ');
   const precioUnit = obtenerPrecioPastelPedido(p);
+  const cfgDesc = inferirDescuentoKeyDesdePedido(p);
+  const etiquetaDesc = cfgDesc
+    ? `${TIPOS_DESCUENTO[cfgDesc].label} (-${formatMoney(TIPOS_DESCUENTO[cfgDesc].monto)})`
+    : 'Sin descuento';
 
   return `
-    <tr class="bg-[#051404]/95 border-b border-[#c88719]/40">
-      <td colspan="10" class="px-4 py-3 whitespace-normal">
-        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div class="space-y-1 text-xs">
+    <tr class="bg-[#051404]/95 border-b-2 border-[#c88719]/60">
+      <td colspan="10" class="px-4 py-4 whitespace-normal">
+        <div class="candelaria-card rounded-2xl p-4 sm:p-5 border border-[#e5c100]/40 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div class="space-y-1.5">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="font-black text-[#e5a93c]">Resumen #${escapeHtml(p.id)}</span>
-              <span class="text-white font-bold">${escapeHtml(p.cliente)}</span>
-              <span class="px-2 py-0.5 rounded bg-[#10320b] text-emerald-300 font-bold">${escapeHtml(etiquetaDesc)} • ${formatMoney(precioUnit)} c/u</span>
-              <span class="text-[#d6dec8]">Domicilio: <strong>${formatMoney(p.domicilioValor)}</strong></span>
+              <span class="candelaria-btn-primary text-xs font-black px-2.5 py-0.5 rounded-md">SELECCIONADO #${escapeHtml(p.id)}</span>
+              <span class="text-xs font-bold text-[#c4d0b8]">📅 ${escapeHtml(p.fecha)}</span>
+              <span class="status-badge ${obtenerClaseEstadoPedido(p.estado)}">${escapeHtml(p.estado)}</span>
+              <span class="status-badge ${p.estadoCompra === 'Pagado' ? 'buy-badge--pagado' : 'buy-badge--debe'}">${escapeHtml(p.estadoCompra)} (${escapeHtml(p.medioPago)})</span>
+              <span class="px-2 py-0.5 rounded bg-[#10320b] text-emerald-300 text-[11px] font-bold">${escapeHtml(etiquetaDesc)}</span>
             </div>
-            <div class="text-[#d6dec8]/85">📍 ${escapeHtml(p.direccion)} • 📞 ${escapeHtml(p.telefono)} • 📌 ${escapeHtml(p.obs || p.motivoCancelacion || 'Sin observación')}</div>
+            <h4 class="text-lg sm:text-xl font-black text-white">
+              ${escapeHtml(p.cliente)}
+              <span class="text-sm font-semibold text-[#c4d0b8]">• 📞 ${escapeHtml(p.telefono)}</span>
+            </h4>
+            <p class="text-xs sm:text-sm text-[#d7decb]">
+              📍 ${escapeHtml(p.direccion)} • 🍽️ ${escapeHtml(saboresTexto)} (${formatMoney(precioUnit)} c/u) • Domicilio: <strong>${formatMoney(p.domicilioValor)}</strong> • 💰 Total: <strong class="text-[#a7e068]">${formatMoney(p.valor)}</strong>
+            </p>
+            ${p.obs ? `<p class="text-xs text-[#fef08a]">📌 Obs: ${escapeHtml(p.obs)}</p>` : `<p class="text-xs text-[#9cb08c]">📌 Sin observación</p>`}
+            ${p.motivoCancelacion ? `<p class="text-xs text-red-300 font-bold">🚫 Motivo cancelación: ${escapeHtml(p.motivoCancelacion)}</p>` : ''}
           </div>
+
           <div class="flex flex-wrap items-center gap-2 shrink-0">
-            ${p.estado !== 'Cancelado' ? `
-              <button type="button" data-action="open-edit-order" data-order-id="${escapeHtml(p.id)}" class="candelaria-btn-primary px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer">
-                ✏️ Editar Pedido
+            <button type="button" data-action="print-ticket" data-order-id="${escapeHtml(p.id)}" class="candelaria-btn-secondary hover:border-[#e5c100] font-extrabold px-3.5 py-2.5 rounded-xl text-xs transition cursor-pointer flex items-center gap-1.5">
+              <i class="bi bi-printer-fill text-[#e5c100]"></i>
+              <span>Imprimir Ticket</span>
+            </button>
+
+            ${puedeEditarOCancelar ? `
+              <button type="button" data-action="open-edit-order" data-order-id="${escapeHtml(p.id)}" class="candelaria-btn-primary font-extrabold px-3.5 py-2.5 rounded-xl text-xs transition cursor-pointer flex items-center gap-1.5">
+                <i class="bi bi-pencil-square"></i>
+                <span>Editar Pedido</span>
+              </button>
+
+              <button type="button" data-action="open-cancel-order" data-order-id="${escapeHtml(p.id)}" class="bg-red-600 hover:bg-red-500 text-white font-extrabold px-3.5 py-2.5 rounded-xl text-xs transition cursor-pointer flex items-center gap-1.5">
+                <i class="bi bi-x-circle-fill"></i>
+                <span>Cancelar Pedido</span>
               </button>
             ` : ''}
-            <button type="button" data-action="toggle-order-summary" data-order-id="${escapeHtml(p.id)}" class="bg-[#10320b] hover:bg-[#1a4712] text-[#f2f5e9] px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">
-              Cerrar
+
+            <button type="button" data-action="toggle-order-summary" data-order-id="${escapeHtml(p.id)}" class="candelaria-btn-secondary px-3 py-2.5 rounded-xl text-xs font-bold cursor-pointer" title="Cerrar">
+              <i class="bi bi-x-lg"></i>
             </button>
           </div>
         </div>
