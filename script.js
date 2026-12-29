@@ -1397,19 +1397,6 @@ function sincronizarBotonDescuentoFamiliar() {
   }
 }
 
-function alternarDescuentoFamiliar() {
-  state.descuentoFamiliarActivo = !state.descuentoFamiliarActivo;
-  sincronizarBotonDescuentoFamiliar();
-  recalcularTotalForm();
-  mostrarToast(
-    state.descuentoFamiliarActivo
-      ? '👨‍👩‍👧‍👦 Descuento familiar activado: pasteles a $18.000.'
-      : '💵 Precio normal restaurado: pasteles a $22.000.',
-    'info',
-    2400
-  );
-}
-
 function leerCantidadesFormulario() {
   return {
     pollo: nonNegInt(dom.cantPollo.value),
