@@ -18,6 +18,7 @@
     font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     background-color: var(--candelaria-bg-deep);
     color: var(--candelaria-cream);
+    overflow-x: hidden;
   }
 
   input[type="number"]::-webkit-inner-spin-button,
@@ -94,7 +95,8 @@
   white-space: nowrap;
 }
 
-.candelaria-sidebar {
+.candelaria-sidebar,
+.app-sidebar {
   width: 14.5rem;
   background-color: rgba(9, 20, 6, 0.99);
   border-right: 1px solid var(--candelaria-border);
@@ -128,7 +130,8 @@
 }
 
 @media (min-width: 1024px) {
-  .app-shell.is-sidebar-collapsed .candelaria-sidebar {
+  .app-shell.is-sidebar-collapsed .candelaria-sidebar,
+  .app-shell.is-sidebar-collapsed .app-sidebar {
     width: 4.5rem;
   }
 
@@ -143,7 +146,8 @@
   }
 
   .app-shell.is-sidebar-collapsed .nav-btn,
-  .app-shell.is-sidebar-collapsed .candelaria-sidebar button[data-action] {
+  .app-shell.is-sidebar-collapsed .candelaria-sidebar button[data-action],
+  .app-shell.is-sidebar-collapsed .app-sidebar button[data-action] {
     justify-content: center;
     padding-left: 0.5rem;
     padding-right: 0.5rem;
@@ -151,7 +155,8 @@
 }
 
 @media (max-width: 1023px) {
-  .candelaria-sidebar {
+  .candelaria-sidebar,
+  .app-sidebar {
     position: fixed;
     top: 0;
     bottom: 0;
@@ -160,7 +165,8 @@
     transform: translateX(-100%);
   }
 
-  .app-shell.is-mobile-sidebar-open .candelaria-sidebar {
+  .app-shell.is-mobile-sidebar-open .candelaria-sidebar,
+  .app-shell.is-mobile-sidebar-open .app-sidebar {
     transform: translateX(0);
     box-shadow: 20px 0 40px rgba(0, 0, 0, 0.75);
   }
@@ -352,142 +358,216 @@
   display: none;
 }
 
+.ticket-logo--print-black {
+  filter: none;
+}
+
 @media print {
   @page {
-    margin: 8mm;
+    margin: 6mm;
   }
 
   html,
   body {
     height: auto !important;
+    min-height: 0 !important;
     overflow: visible !important;
     background: #ffffff !important;
     color: #000000 !important;
   }
 
-  .no-print {
+  .no-print,
+  #toastContainer,
+  #sidebarBackdrop,
+  [id$="Modal"] {
     display: none !important;
   }
 
-  .ticket-print-area {
-    display: flex !important;
-    justify-content: center;
-    align-items: flex-start;
-    width: 100%;
-    padding: 0;
-    margin: 0;
-    background: #ffffff !important;
+  .app-shell,
+  .app-shell > div,
+  main {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    position: static !important;
   }
 
+  .ticket-print-area {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-family: 'Inter', Arial, sans-serif;
+  }
+
+  /* Borde punteado exterior como en la segunda imagen */
   .ticket-card {
     width: 100%;
-    max-width: 340px;
-    border: 2px dashed #222222;
-    padding: 14px 12px;
-    text-align: center;
-    color: #000000;
-    background: #ffffff;
-    font-family: 'Inter', Arial, sans-serif;
-  }
-
-  .balance-print-card {
-    width: 100%;
-    max-width: 720px;
-    border: 2px solid #222222;
-    padding: 20px;
-    text-align: left;
-    color: #000000;
-    background: #ffffff;
-    font-family: 'Inter', Arial, sans-serif;
-  }
-
-  .balance-print-row {
-    display: flex;
-    justify-content: space-between;
-    padding: 5px 0;
-    border-bottom: 1px dashed #cccccc;
-    font-size: 13px;
-  }
-
-  .balance-print-row--total {
-    font-weight: 900;
-    font-size: 15px;
-    border-top: 2px solid #000000;
-    border-bottom: 2px solid #000000;
-    margin-top: 4px;
-    padding: 8px 0;
+    max-width: 76mm;
+    margin: 0 auto;
+    padding: 10px 10px 8px 10px;
+    border: 1.5px dashed #000000;
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-sizing: border-box;
   }
 
   .ticket-logo {
-    width: 68px;
-    height: 68px;
-    object-fit: contain;
-    margin: 0 auto 6px auto;
     display: block;
+    width: 34mm;
+    max-width: 100%;
+    height: auto;
+    margin: 0 auto 8px auto;
+  }
+
+  .ticket-logo--print-black {
+    filter: brightness(0) contrast(100%) !important;
   }
 
   .ticket-divider {
-    border-top: 1.5px dashed #333333;
-    margin: 10px 0;
+    border-top: 1.5px dashed #000000;
+    margin: 8px 0;
+  }
+
+  /* Nombre centrado */
+  .ticket-customer-block {
+    text-align: center;
+  }
+
+  /* Dirección alineada a la izquierda */
+  .ticket-address-block {
+    text-align: left;
   }
 
   .ticket-label {
     font-size: 10px;
     font-weight: 800;
-    letter-spacing: 0.1em;
+    letter-spacing: 0.06em;
+    text-align: center;
     text-transform: uppercase;
-    color: #333333;
+    color: #000000;
     margin-bottom: 2px;
   }
 
   .ticket-value-main {
-    font-size: 16px;
+    font-size: 17px;
     font-weight: 900;
+    line-height: 1.2;
     color: #000000;
+    text-align: center;
     word-break: break-word;
   }
 
   .ticket-value-dir {
     font-size: 13px;
     font-weight: 700;
+    line-height: 1.25;
     color: #000000;
+    text-align: left;
     word-break: break-word;
   }
 
   .ticket-two-cols {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    align-items: center;
-    text-align: center;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
   }
 
   .ticket-col {
-    padding: 4px 6px;
+    flex: 1;
+    min-width: 0;
   }
 
   .ticket-col--left {
-    border-right: 1.5px dashed #333333;
+    border-right: 1.5px dashed #000000;
+    padding-right: 8px;
+    text-align: left;
+  }
+
+  .ticket-col--right {
+    padding-left: 2px;
+    text-align: left;
   }
 
   .ticket-items-list {
     font-size: 13px;
     font-weight: 800;
-    line-height: 1.35;
+    line-height: 1.45;
+    color: #000000;
+    white-space: pre-line;
+  }
+
+  /* Desglose Sub total / + Domicilio / Total en columna derecha */
+  .ticket-breakdown {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    margin-top: 2px;
     color: #000000;
   }
 
-  .ticket-total-amount {
-    font-size: 17px;
+  .ticket-breakdown-line {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+
+  .ticket-breakdown-line--total {
+    margin-top: 4px;
+    padding-top: 4px;
+    border-top: 1px dashed #000000;
+    font-size: 14px;
     font-weight: 900;
+    line-height: 1.2;
+  }
+
+  .ticket-total-amount {
+    font-size: 15px;
+    font-weight: 900;
+    line-height: 1.2;
     color: #000000;
   }
 
   .ticket-thanks {
+    text-align: center;
     font-size: 12px;
     font-weight: 800;
     font-style: italic;
-    color: #111111;
-    margin-top: 4px;
+    margin-top: 8px;
+    color: #000000;
+  }
+
+  .balance-print-card {
+    width: 100%;
+    max-width: 190mm;
+    margin: 0 auto;
+    padding: 8px;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .balance-print-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 5px 0;
+    border-bottom: 1px dashed #999;
+    font-size: 12px;
+  }
+
+  .balance-print-row--total {
+    font-weight: 900;
+    font-size: 14px;
+    border-top: 2px solid #000;
+    border-bottom: 2px solid #000;
+    margin-top: 6px;
+    padding: 7px 0;
   }
 }
