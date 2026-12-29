@@ -98,7 +98,6 @@ let inventarioGlobalRef = null;
 let pedidosRef = null;
 let costosRef = null;
 let jornadasFechaRef = null;
-let suprimirSyncFirebase = false;
 function obtenerMaxConsecutivoPedidosFecha(fechaISO) {
   const { iso } = extraerPartesFecha(fechaISO);
   return state.pedidos
@@ -219,37 +218,6 @@ function generarIdPedido(fechaISO = null) {
   }, 0);
   const num = String(maxNum + 1).padStart(3, '0');
   return `${dd}${mm}${yy}-${num}`;
-}
-
-/**
- * Transacción atómica en Firebase Realtime Database para evitar duplicados
- * o sobrescrituras cuando varios dispositivos crean pedidos a la vez.
- */
-async function generarIdPedidoAtomico(fechaISO = null) {
-  const { dd, mm, yy, iso } = extraerPartesFecha(fechaISO);
-  if (!state.firebaseReady || !db) {
-    return generarIdPedido(iso);
-  }
-  const counterRef = ref(db, `contadores/pedidos/${iso}`);
-  try {
-    const result = await runTransaction(counterRef, (currentValue) => {
-      const val = Number(currentValue);
-      return Number.isFinite(val) && val >= 0 ? val + 1 : 1;
-    });
-    const consecutivo = Number(result.snapshot.val()) || 1;
-    return `${dd}${mm}${yy}-${String(consecutivo).padStart(3, '0')}`;
-  } catch (err) {
-    console.warn('Error en transacción de ID en Firebase, usando respaldo local:', err);
-    return generarIdPedido(iso);
-  }
-}
-
-function guardarJornadaPorFechaFirebase(fechaISO, datosJornada) {
-  if (!state.firebaseReady || !db || !fechaISO) return;
-  update(ref(db, `jornadasPorFecha/${fechaISO}`), {
-    ...datosJornada,
-    actualizadoEn: Date.now()
-  }).catch((err) => console.warn('Error guardando jornada por fecha:', err));
 }
 
 function normalizarCostoItem(item) {
@@ -503,99 +471,6 @@ function guardarPedidoFirebase(pedido) {
     ...normalizado,
     actualizadoEn: Date.now()
   }).catch((err) => console.warn('Error guardando pedido en Firebase:', err));
-}
-      if (typeof data.costoBaseReferencia === 'number') {
-        state.costoBaseReferencia = nonNegInt(data.costoBaseReferencia);
-      }
-      if (Array.isArray(data.costosDetallados)) {
-        state.costosDetallados = data.costosDetallados.map(normalizarCostoItem);
-      } else if (data.costosDetallados && typeof data.costosDetallados === 'object') {
-        state.costosDetallados = Object.values(data.costosDetallados).map(normalizarCostoItem);
-      }
-      if (typeof data.secuenciaCosto === 'number') {
-        state.secuenciaCosto = data.secuenciaCosto;
-      }
-      if (data.basesDomiciliarios) {
-        state.basesDomiciliarios = {
-          Mateo: nonNegInt(data.basesDomiciliarios.Mateo),
-          Rafael: nonNegInt(data.basesDomiciliarios.Rafael)
-        };
-      }
-      if (typeof data.jornadaIniciada === 'boolean') {
-        state.jornadaIniciada = data.jornadaIniciada;
-      }
-      if (typeof data.avisoVentaTotalMostrado === 'boolean') {
-        state.avisoVentaTotalMostrado = data.avisoVentaTotalMostrado;
-      }
-      if (typeof data.secuenciaOrden === 'number') {
-        state.secuenciaOrden = Math.max(state.secuenciaOrden, data.secuenciaOrden);
-      }
-      guardarHistorialLocal();
-      actualizarBarraInventario();
-      actualizarTodasLasVistas();
-      state.suprimirSyncFirebase = false;
-    });
-
-    onValue(pedidosRef, (snapshot) => {
-      const data = snapshot.val();
-      const lista = data
-        ? Object.values(data).map(normalizarPedido).filter(Boolean)
-        : [];
-      lista.sort((a, b) => (a.creadoEn || 0) - (b.creadoEn || 0));
-      state.pedidos = lista;
-      guardarHistorialLocal();
-      actualizarTodasLasVistas();
-      verificarVentaTotal();
-    });
-  } catch (err) {
-    console.warn('Firebase no disponible, operando en modo local:', err);
-    state.firebaseReady = false;
-  }
-}
-
-function sincronizarJornadaFirebase() {
-  if (!state.firebaseReady || !db || state.suprimirSyncFirebase) return;
-
-  const invPayload = {
-    pollo: nonNegInt(state.inventario.pollo),
-    cerdo: nonNegInt(state.inventario.cerdo),
-    mixto: nonNegInt(state.inventario.mixto),
-    actualizadoEn: Date.now()
-  };
-
-  update(ref(db, 'inventarioGlobal'), invPayload)
-    .catch((err) => console.warn('Error sincronizando inventarioGlobal:', err));
-
-  if (jornadaRef) {
-    update(jornadaRef, {
-      costoBaseReferencia: state.costoBaseReferencia,
-      costosDetallados: state.costosDetallados,
-      secuenciaCosto: state.secuenciaCosto,
-      basesDomiciliarios: state.basesDomiciliarios,
-      jornadaIniciada: state.jornadaIniciada,
-      avisoVentaTotalMostrado: state.avisoVentaTotalMostrado,
-      secuenciaOrden: state.secuenciaOrden,
-      actualizadoEn: Date.now()
-    }).catch((err) => console.warn('Error sincronizando jornadaActual:', err));
-  }
-}
-
-function guardarPedidoFirebase(pedido) {
-  if (!state.firebaseReady || !db || !pedido || !pedido.id) return;
-  set(ref(db, `pedidos/${pedido.id}`), pedido)
-    .catch((err) => console.warn('Error guardando pedido en Firebase:', err));
-}
-
-function actualizarPedidoFirebase(pedidoId, cambios) {
-  if (!state.firebaseReady || !db || !pedidoId) return;
-  update(ref(db, `pedidos/${pedidoId}`), cambios)
-    .catch((err) => console.warn('Error actualizando pedido en Firebase:', err));
-}
-
-function eliminarPedidoFirebase(pedidoId) {
-  if (!state.firebaseReady || !db || !pedidoId) return;
-  remove(ref(db, `pedidos/${pedidoId}`))
-    .catch((err) => console.warn('Error eliminando pedido en Firebase:', err));
 }
 
 function obtenerPedidosActivos(lista = state.pedidos) {
@@ -876,6 +751,11 @@ function repetirVozActual() {
   desbloquearAudio();
   const actual = state.pedidos.find((p) => p.id === state.pedidoEnPantallaId);
   if (actual) anunciarPedidoEnVozAlta(actual);
+}
+
+function probarVozCocina() {
+  desbloquearAudio();
+  hablar('Prueba de voz de cocina.');
 }
 
 function esVistaCocinaActiva() {
