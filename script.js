@@ -1890,6 +1890,195 @@ function actualizarTodasLasVistas() {
 }
 
 // =========================================================================
+// HISTORIAL (SHEETS), BALANCE (P&G) Y CÁLCULOS DEL FORMULARIO
+// =========================================================================
+function sincronizarControlesFiltroJornada() {
+  if (dom.historyFilterMode) {
+    dom.historyFilterMode.value = state.filtroHistorialModo || 'hoy';
+  }
+  if (dom.historyFilterDate) {
+    const esFecha = state.filtroHistorialModo === 'fecha';
+    dom.historyFilterDate.classList.toggle('hidden', !esFecha);
+    if (state.filtroHistorialFecha) {
+      dom.historyFilterDate.value = state.filtroHistorialFecha;
+    }
+  }
+}
+
+function renderizarTablaSheets() {
+  if (!dom.sheetsTableBody) return;
+  const lista = obtenerPedidosFiltrados();
+
+  if (!lista.length) {
+    dom.sheetsTableBody.innerHTML = `
+      <tr>
+        <td colspan="15" class="py-8 px-4 text-center text-[#d6dec8]/75 font-semibold">
+          No hay pedidos registrados para el filtro seleccionado.
+        </td>
+      </tr>
+    `;
+    return;
+  }
+
+  dom.sheetsTableBody.innerHTML = lista.map((p) => {
+    const isSelected = state.pedidoSeleccionadoId === p.id;
+    const compraBadge = p.estadoCompra === 'Pagado' ? 'buy-badge--pagado' : 'buy-badge--debe';
+    return `
+      <tr data-select-order-id="${escapeHtml(p.id)}" class="${isSelected ? 'bg-[#1a4712]/70' : 'hover:bg-[#10320b]/60'} cursor-pointer transition">
+        <td class="py-2.5 px-3 font-extrabold text-[#e5a93c]">${escapeHtml(p.id)}</td>
+        <td class="py-2.5 px-3 text-[#d6dec8]">${escapeHtml(p.fecha)}</td>
+        <td class="py-2.5 px-3 font-bold text-white">${escapeHtml(p.cliente)}</td>
+        <td class="py-2.5 px-3">${escapeHtml(p.domi || '-')}</td>
+        <td class="py-2.5 px-3 text-center">${p.cerdo}</td>
+        <td class="py-2.5 px-3 text-center">${p.pollo}</td>
+        <td class="py-2.5 px-3 text-center">${p.mixto}</td>
+        <td class="py-2.5 px-3 text-center font-black text-[#e5a93c]">${p.totalPasteles}</td>
+        <td class="py-2.5 px-3 max-w-[240px] truncate" title="${escapeHtml(p.direccion)}">${escapeHtml(p.direccion)}</td>
+        <td class="py-2.5 px-3">${escapeHtml(p.telefono)}</td>
+        <td class="py-2.5 px-3"><span class="status-badge ${obtenerClaseEstadoPedido(p.estado)}">${escapeHtml(p.estado)}</span></td>
+        <td class="py-2.5 px-3 font-black text-emerald-300">${formatMoney(p.valor)}</td>
+        <td class="py-2.5 px-3">${escapeHtml(p.medioPago)}</td>
+        <td class="py-2.5 px-3"><span class="status-badge ${compraBadge}">${escapeHtml(p.estadoCompra)}</span></td>
+        <td class="py-2.5 px-3 max-w-[200px] truncate" title="${escapeHtml(p.obs || p.motivoCancelacion || '-')}">${escapeHtml(p.obs || p.motivoCancelacion || '-')}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function calcularMetricasBalance(lista = state.pedidos, fechaISO = null) {
+  const activos = obtenerPedidosActivos(lista);
+  const ingresosPasteles = activos.reduce((acc, p) => acc + (nonNegInt(p.totalPasteles) * obtenerPrecioPastelPedido(p)), 0);
+  const ingresosDomis = activos.reduce((acc, p) => acc + nonNegInt(p.domicilioValor), 0);
+  const totalGeneral = activos.reduce((acc, p) => acc + nonNegInt(p.valor), 0);
+  const vendidosPasteles = totalPastelesVendidos(activos);
+
+  const pagados = activos.filter((p) => p.estadoCompra === 'Pagado');
+  const debes = activos.filter((p) => p.estadoCompra !== 'Pagado');
+
+  const ventasCobradasSinDomi = pagados.reduce((acc, p) => acc + (nonNegInt(p.totalPasteles) * obtenerPrecioPastelPedido(p)), 0);
+  const domiciliosCobrados = pagados.reduce((acc, p) => acc + nonNegInt(p.domicilioValor), 0);
+  const totalEfectivo = pagados.filter((p) => p.medioPago === 'Efectivo').reduce((acc, p) => acc + nonNegInt(p.valor), 0);
+  const totalTransferencia = pagados.filter((p) => p.medioPago !== 'Efectivo').reduce((acc, p) => acc + nonNegInt(p.valor), 0);
+  const totalDebe = debes.reduce((acc, p) => acc + nonNegInt(p.valor), 0);
+
+  const costos = obtenerCostoTotalOperativo(fechaISO);
+  const utilidadBruta = ingresosPasteles - costos.produccion;
+  const utilidadNetaTotal = (ingresosPasteles + ingresosDomis) - costos.total;
+  const utilidadNetaCobrada = (ventasCobradasSinDomi + domiciliosCobrados) - costos.total;
+
+  const cuadresDomi = REPARTIDORES.map((nombre) => {
+    const baseInicial = nonNegInt(state.basesDomiciliarios[nombre]);
+    const pedidosRep = activos.filter((p) => p.domi === nombre);
+    const entregados = pedidosRep.filter((p) => p.estado === 'Entregado');
+    const enRutaCount = pedidosRep.filter((p) => p.estado === 'En reparto' || Boolean(p.enCamino)).length;
+    const asignadosCount = pedidosRep.filter((p) => p.estado === 'Asignado' && !p.enCamino).length;
+
+    const efectivoCobrado = entregados
+      .filter((p) => p.estadoCompra === 'Pagado' && p.medioPago === 'Efectivo')
+      .reduce((acc, p) => acc + nonNegInt(p.valor), 0);
+    const transferenciaCobrada = entregados
+      .filter((p) => p.estadoCompra === 'Pagado' && p.medioPago !== 'Efectivo')
+      .reduce((acc, p) => acc + nonNegInt(p.valor), 0);
+    const debeEntregado = entregados
+      .filter((p) => p.estadoCompra !== 'Pagado')
+      .reduce((acc, p) => acc + nonNegInt(p.valor), 0);
+
+    return {
+      nombre,
+      baseInicial,
+      entregadosCount: entregados.length,
+      enRutaCount,
+      asignadosCount,
+      efectivoCobrado,
+      transferenciaCobrada,
+      debeEntregado,
+      totalEfectivoEntregar: baseInicial + efectivoCobrado
+    };
+  });
+
+  return {
+    ingresosPasteles,
+    ingresosDomis,
+    totalGeneral,
+    vendidosPasteles,
+    ventasCobradasSinDomi,
+    domiciliosCobrados,
+    totalEfectivo,
+    totalTransferencia,
+    totalDebe,
+    costoProduccion: costos.produccion,
+    gastosOperativos: costos.operativo,
+    costoTotal: costos.total,
+    utilidadBruta,
+    utilidadNetaCobrada,
+    utilidadNetaTotal,
+    cuadresDomi
+  };
+}
+
+function renderizarBalance() {
+  if (!dom.balVentasPasteles) return;
+  const fechaISO = (dom.balanceDatePicker && dom.balanceDatePicker.value) || obtenerFechaHoyISO();
+  const pedidosFecha = state.pedidos.filter((p) => (p.fechaISO || obtenerFechaHoyISO()) === fechaISO);
+  const m = calcularMetricasBalance(pedidosFecha, fechaISO);
+  const meta = minimoPastelesEquilibrio(fechaISO);
+
+  if (dom.balScopeSubtitle) {
+    dom.balScopeSubtitle.textContent = `Jornada ${obtenerFechaFormateada(fechaISO)} • ${pedidosFecha.length} pedidos registrados.`;
+  }
+  dom.balVentasPasteles.textContent = formatMoney(m.ingresosPasteles);
+  dom.balDetallePasteles.textContent = `${m.vendidosPasteles} pasteles vendidos`;
+  dom.balCostoProduccion.textContent = formatMoney(m.costoProduccion);
+  dom.balPuntoEquilibrioInfo.textContent = `Meta: ${meta} pasteles`;
+  dom.balUtilidadNeta.textContent = formatMoney(m.utilidadNetaTotal);
+  dom.balEstadoUtilidad.textContent = m.utilidadNetaTotal >= 0 ? '✅ Utilidad positiva' : '⚠️ Pendiente cubrir costo';
+  dom.balTotalGeneral.textContent = formatMoney(m.totalGeneral);
+  dom.balTotalDomicilios.textContent = `Domicilios: ${formatMoney(m.domiciliosCobrados)}`;
+
+  if (dom.pgIngresosPasteles) dom.pgIngresosPasteles.textContent = formatMoney(m.ingresosPasteles);
+  if (dom.pgIngresosDomis) dom.pgIngresosDomis.textContent = formatMoney(m.ingresosDomis);
+  if (dom.pgCostoProd) dom.pgCostoProd.textContent = formatMoney(m.costoProduccion);
+  if (dom.pgUtilidadBruta) dom.pgUtilidadBruta.textContent = formatMoney(m.utilidadBruta);
+  if (dom.pgGastosOp) dom.pgGastosOp.textContent = formatMoney(m.gastosOperativos);
+  if (dom.pgUtilidadNeta) dom.pgUtilidadNeta.textContent = formatMoney(m.utilidadNetaTotal);
+
+  if (dom.balTotalEfectivo) dom.balTotalEfectivo.textContent = formatMoney(m.totalEfectivo);
+  if (dom.balTotalTransferencia) dom.balTotalTransferencia.textContent = formatMoney(m.totalTransferencia);
+  if (dom.balTotalDebe) dom.balTotalDebe.textContent = formatMoney(m.totalDebe);
+
+  if (dom.balDriversGrid) {
+    dom.balDriversGrid.innerHTML = m.cuadresDomi.map((d) => `
+      <div class="cc-subsurface rounded-2xl p-4 space-y-2 text-sm">
+        <div class="flex items-center justify-between border-b border-[#f2f5e9]/10 pb-2">
+          <span class="font-black text-[#e5a93c] text-base">${escapeHtml(d.nombre)}</span>
+          <span class="text-xs text-[#d6dec8]/80">${d.entregadosCount} entregados</span>
+        </div>
+        <div class="flex justify-between"><span>Base inicial:</span><span class="font-bold">${formatMoney(d.baseInicial)}</span></div>
+        <div class="flex justify-between text-emerald-300"><span>Efectivo cobrado:</span><span class="font-bold">${formatMoney(d.efectivoCobrado)}</span></div>
+        <div class="flex justify-between text-sky-300"><span>Transferencias:</span><span class="font-bold">${formatMoney(d.transferenciaCobrada)}</span></div>
+        <div class="flex justify-between pt-2 border-t border-[#f2f5e9]/10 font-black">
+          <span>Efectivo a entregar:</span>
+          <span class="text-emerald-300">${formatMoney(d.totalEfectivoEntregar)}</span>
+        </div>
+      </div>
+    `).join('');
+  }
+}
+
+function recalcularTotalForm() {
+  if (!dom.formTotalDisplay) return;
+  const pollo = nonNegInt(dom.cantPollo && dom.cantPollo.value);
+  const cerdo = nonNegInt(dom.cantCerdo && dom.cantCerdo.value);
+  const mixto = nonNegInt(dom.cantMixto && dom.cantMixto.value);
+  const domi = nonNegInt(dom.valorDomicilio && dom.valorDomicilio.value);
+  const precio = (dom.descuentoFamiliarCheck && dom.descuentoFamiliarCheck.checked)
+    ? PRECIO_PASTEL_FAMILIAR
+    : PRECIO_PASTEL_NORMAL;
+  const total = ((pollo + cerdo + mixto) * precio) + domi;
+  dom.formTotalDisplay.textContent = formatMoney(total);
+}
+
+// =========================================================================
 // DELEGACIÓN DE EVENTOS Y ATAJOS DE TECLADO
 // =========================================================================
 function aplicarModoFiltroJornada(nuevoModo, nuevaFecha = null) {
