@@ -99,7 +99,7 @@ let pedidosRef = null;
 let costosRef = null;
 let suprimirSyncFirebase = false;
 
-function normalizarEstadoPedido(pedido) {
+function formatMoney(amount) {
   return `$${Math.round(Number(amount) || 0).toLocaleString('es-CO')}`;
 }
 
@@ -1098,6 +1098,9 @@ function cambiarVista(vista) {
   document.querySelectorAll('.app-view').forEach((el) => el.classList.add('hidden'));
   const target = document.getElementById(`view-${vista}`);
   if (target) target.classList.remove('hidden');
+
+  document.querySelectorAll('.nav-btn').forEach((btn) => estilizarBotonNav(btn, vista));
+}
 
 function marcarPedidoCanceladoLocal(id) {
   const pedido = state.pedidos.find((p) => p.id === id);
