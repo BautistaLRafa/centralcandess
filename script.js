@@ -97,10 +97,58 @@ let jornadaRef = null;
 let inventarioGlobalRef = null;
 let pedidosRef = null;
 let costosRef = null;
+let jornadasFechaRef = null;
 let suprimirSyncFirebase = false;
+function obtenerMaxConsecutivoPedidosFecha(fechaISO) {
+  const { iso } = extraerPartesFecha(fechaISO);
+  return state.pedidos
+    .filter((p) => (p.fechaISO || iso) === iso)
+    .reduce((max, p) => {
+      const match = String(p.id || '').match(/-(\d+)$/);
+      const n = match ? parseInt(match[1], 10) : 0;
+      return Math.max(max, Number.isNaN(n) ? 0 : n);
+    }, 0);
+}
 
-function formatMoney(amount) {
-  return `$${Math.round(Number(amount) || 0).toLocaleString('es-CO')}`;
+/**
+ * Transacción atómica en Firebase Realtime Database para evitar duplicados
+ * o colisiones con registros ya existentes en `pedidos/<ID>`.
+ */
+async function generarIdPedidoAtomico(fechaISO = null) {
+  const { dd, mm, yy, iso } = extraerPartesFecha(fechaISO);
+  const maxExistente = obtenerMaxConsecutivoPedidosFecha(iso);
+
+  if (!state.firebaseReady || !db) {
+    return generarIdPedido(iso);
+  }
+
+  const counterRef = ref(db, `contadores/pedidos/${iso}`);
+  try {
+    const result = await runTransaction(counterRef, (currentValue) => {
+      const actual = Number(currentValue);
+      const base = Number.isFinite(actual) && actual >= 0 ? actual : 0;
+      return Math.max(base, maxExistente) + 1;
+    });
+    const consecutivo = Math.max(Number(result.snapshot.val()) || 1, maxExistente + 1);
+    state.secuenciaOrden = Math.max(state.secuenciaOrden, consecutivo);
+    return `${dd}${mm}${yy}-${String(consecutivo).padStart(3, '0')}`;
+  } catch (err) {
+    console.warn('Error en transacción de ID en Firebase, usando respaldo local:', err);
+    return generarIdPedido(iso);
+  }
+}
+
+function guardarJornadaPorFechaFirebase(fechaISO, datosJornada) {
+  if (!state.firebaseReady || !db || !fechaISO) return;
+  const { iso } = extraerPartesFecha(fechaISO);
+  const payload = {
+    fechaISO: iso,
+    fecha: obtenerFechaFormateada(iso),
+    ...datosJornada,
+    actualizadoEn: Date.now()
+  };
+  update(ref(db, `jornadasPorFecha/${iso}`), payload)
+    .catch((err) => console.warn('Error guardando jornada por fecha:', err));
 }
 
 function nonNegInt(value, fallback = 0) {
@@ -320,8 +368,11 @@ function inicializarFirebase() {
     pedidosRef = ref(db, 'pedidos');
     inventarioGlobalRef = ref(db, 'inventarioGlobal');
     jornadaRef = ref(db, 'jornadaActual');
+    costosRef = ref(db, 'costos');
+    jornadasFechaRef = ref(db, 'jornadasPorFecha');
     state.firebaseReady = true;
 
+    // Fuente única de verdad para el stock en tiempo real
     onValue(inventarioGlobalRef, (snapshot) => {
       const invData = snapshot.val();
       if (!invData) return;
@@ -338,22 +389,121 @@ function inicializarFirebase() {
       state.suprimirSyncFirebase = false;
     });
 
+    // Metadatos de jornada (sin pisar inventarioGlobal cuando llega a 0)
     onValue(jornadaRef, (snapshot) => {
       const data = snapshot.val();
       if (!data) return;
 
       state.suprimirSyncFirebase = true;
-      if (data.inventario && (!state.inventario || (
-        state.inventario.pollo === 0 &&
-        state.inventario.cerdo === 0 &&
-        state.inventario.mixto === 0
-      ))) {
-        state.inventario = {
-          pollo: nonNegInt(data.inventario.pollo),
-          cerdo: nonNegInt(data.inventario.cerdo),
-          mixto: nonNegInt(data.inventario.mixto)
+      if (typeof data.costoBaseReferencia === 'number') {
+        state.costoBaseReferencia = nonNegInt(data.costoBaseReferencia);
+      }
+      if (typeof data.secuenciaCosto === 'number') {
+        state.secuenciaCosto = data.secuenciaCosto;
+      }
+      if (data.basesDomiciliarios) {
+        state.basesDomiciliarios = {
+          Mateo: nonNegInt(data.basesDomiciliarios.Mateo),
+          Rafael: nonNegInt(data.basesDomiciliarios.Rafael)
         };
       }
+      if (typeof data.jornadaIniciada === 'boolean') {
+        state.jornadaIniciada = data.jornadaIniciada;
+      }
+      if (typeof data.avisoVentaTotalMostrado === 'boolean') {
+        state.avisoVentaTotalMostrado = data.avisoVentaTotalMostrado;
+      }
+      if (typeof data.secuenciaOrden === 'number') {
+        state.secuenciaOrden = Math.max(state.secuenciaOrden, data.secuenciaOrden);
+      }
+      guardarHistorialLocal();
+      actualizarBarraInventario();
+      actualizarTodasLasVistas();
+      state.suprimirSyncFirebase = false;
+    });
+
+    // Nodo normalizado de costos en Firebase: costos/<ID>
+    onValue(costosRef, (snapshot) => {
+      const data = snapshot.val();
+      if (!data) return;
+      state.suprimirSyncFirebase = true;
+      state.costosDetallados = Object.values(data).map(normalizarCostoItem);
+      guardarHistorialLocal();
+      actualizarBarraInventario();
+      renderizarBalance();
+      state.suprimirSyncFirebase = false;
+    });
+
+    onValue(pedidosRef, (snapshot) => {
+      const data = snapshot.val();
+      const lista = data
+        ? Object.values(data).map(normalizarPedido).filter(Boolean)
+        : [];
+      lista.sort((a, b) => (a.creadoEn || 0) - (b.creadoEn || 0));
+      state.pedidos = lista;
+      guardarHistorialLocal();
+      actualizarTodasLasVistas();
+      verificarVentaTotal();
+    });
+  } catch (err) {
+    console.warn('Firebase no disponible, operando en modo local:', err);
+    state.firebaseReady = false;
+  }
+}
+
+function sincronizarJornadaFirebase() {
+  if (!state.firebaseReady || !db || state.suprimirSyncFirebase) return;
+
+  const ahora = Date.now();
+  const invPayload = {
+    pollo: nonNegInt(state.inventario.pollo),
+    cerdo: nonNegInt(state.inventario.cerdo),
+    mixto: nonNegInt(state.inventario.mixto),
+    actualizadoEn: ahora
+  };
+
+  set(ref(db, 'inventarioGlobal'), invPayload)
+    .catch((err) => console.warn('Error sincronizando inventarioGlobal:', err));
+
+  if (jornadaRef) {
+    update(jornadaRef, {
+      costoBaseReferencia: nonNegInt(state.costoBaseReferencia),
+      secuenciaCosto: nonNegInt(state.secuenciaCosto),
+      basesDomiciliarios: {
+        Mateo: nonNegInt(state.basesDomiciliarios.Mateo),
+        Rafael: nonNegInt(state.basesDomiciliarios.Rafael)
+      },
+      jornadaIniciada: Boolean(state.jornadaIniciada),
+      avisoVentaTotalMostrado: Boolean(state.avisoVentaTotalMostrado),
+      secuenciaOrden: nonNegInt(state.secuenciaOrden),
+      actualizadoEn: ahora
+    }).catch((err) => console.warn('Error sincronizando jornadaActual:', err));
+  }
+}
+
+function guardarCostoFirebase(costo) {
+  if (!state.firebaseReady || !db || !costo || !costo.id) return;
+  set(ref(db, `costos/${costo.id}`), {
+    ...normalizarCostoItem(costo),
+    actualizadoEn: Date.now()
+  }).catch((err) => console.warn('Error guardando costo en Firebase:', err));
+}
+
+function eliminarCostoFirebase(costoId) {
+  if (!state.firebaseReady || !db || !costoId) return;
+  remove(ref(db, `costos/${costoId}`))
+    .catch((err) => console.warn('Error eliminando costo en Firebase:', err));
+}
+
+function guardarPedidoFirebase(pedido) {
+  if (!state.firebaseReady || !db || !pedido || !pedido.id) return;
+  const normalizado = normalizarPedido(pedido);
+  if (!normalizado) return;
+  set(ref(db, `pedidos/${normalizado.id}`), {
+    ...normalizado,
+    actualizadoEn: Date.now()
+  }).catch((err) => console.warn('Error guardando pedido en Firebase:', err));
+}
       if (typeof data.costoBaseReferencia === 'number') {
         state.costoBaseReferencia = nonNegInt(data.costoBaseReferencia);
       }
@@ -1027,6 +1177,7 @@ function agregarCostoDetallado() {
   if (dom.costValor) dom.costValor.value = '';
 
   guardarHistorialLocal();
+  guardarCostoFirebase(item);
   sincronizarJornadaFirebase();
   actualizarBarraInventario();
   renderizarBalance();
@@ -1037,6 +1188,7 @@ function eliminarCostoDetallado(costoId) {
   if (state.usuarioActivo !== 'admin') return;
   state.costosDetallados = state.costosDetallados.filter((c) => c.id !== costoId);
   guardarHistorialLocal();
+  eliminarCostoFirebase(costoId);
   sincronizarJornadaFirebase();
   actualizarBarraInventario();
   renderizarBalance();
