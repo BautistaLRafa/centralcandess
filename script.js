@@ -13,7 +13,6 @@ import { firebaseConfig } from "./firebase-config.js";
 // CONSTANTES Y ESTADO GLOBAL
 // =========================================================================
 const PRECIO_PASTEL_NORMAL = 22000;
-const PRECIO_PASTEL_FAMILIAR = 18000;
 const SABORES = ['pollo', 'cerdo', 'mixto'];
 const REPARTIDORES = ['Mateo', 'Rafael'];
 const LOW_STOCK_THRESHOLD = 5;
@@ -80,9 +79,6 @@ const state = {
   pedidoPendienteCancelarId: null,
   valoresJornadaPendientes: null,
   descuentoActivoKey: null,
-  descuentoFamiliarActivo: false,
-  precioPersonalizadoActivo: false,
-  precioPersonalizadoValor: null,
   filtroHistorialModo: 'hoy',
   filtroHistorialFecha: '',
   busquedaHistorial: '',
@@ -107,8 +103,7 @@ function normalizarEstadoPedido(pedido) {
     ...pedido,
     enCamino: Boolean(pedido.enCamino),
     listoEnCocina: Boolean(pedido.listoEnCocina),
-    precioUnitario: Number(pedido.precioUnitario) || PRECIO_PASTEL_NORMAL,
-    descuentoFamiliar: Boolean(pedido.descuentoFamiliar)
+    precioUnitario: Number(pedido.precioUnitario) || PRECIO_PASTEL_NORMAL
   };
   if (base.estado === 'En reparto' && !base.enCamino) {
     base.estado = 'Asignado';
@@ -167,9 +162,6 @@ function obtenerPrecioPastelPedido(pedido) {
   if (pedido && Number(pedido.precioUnitario) > 0) {
     return Number(pedido.precioUnitario);
   }
-  if (pedido && pedido.descuentoFamiliar) {
-    return PRECIO_PASTEL_NORMAL - 3000;
-  }
   return PRECIO_PASTEL_NORMAL;
 }
 
@@ -222,11 +214,6 @@ function alternarDescuentoChip(key) {
   if (!TIPOS_DESCUENTO[key]) return;
   const esMismo = state.descuentoActivoKey === key;
   state.descuentoActivoKey = esMismo ? null : key;
-  state.descuentoFamiliarActivo = state.descuentoActivoKey === 'familiar';
-  state.precioPersonalizadoActivo = Boolean(state.descuentoActivoKey);
-  state.precioPersonalizadoValor = state.descuentoActivoKey
-    ? obtenerPrecioUnitarioActualFormulario()
-    : null;
 
   sincronizarBotonesDescuento();
   recalcularTotalForm();
@@ -237,14 +224,6 @@ function alternarDescuentoChip(key) {
     const cfg = TIPOS_DESCUENTO[key];
     mostrarToast(`🏷️ ${cfg.label} activado (-${formatMoney(cfg.monto)} c/u → ${formatMoney(obtenerPrecioUnitarioActualFormulario())}).`, 'success', 2400);
   }
-}
-
-function alternarDescuentoFamiliar() {
-  alternarDescuentoChip('familiar');
-}
-
-function solicitarPrecioPersonalizado() {
-  alternarDescuentoChip('especial');
 }
 
 // =========================================================================
@@ -577,8 +556,7 @@ function cacheDomElements() {
     'pillMixto', 'stockPollo', 'stockCerdo', 'stockMixto', 'pillEquilibrio', 'iconEquilibrio',
     'textoEquilibrio', 'btnAdminAjustar', 'btnAdminReiniciar', 'mainNav',
     'countCola', 'countListos', 'countReparto', 'countEntregados', 'kitchenStage',
-    'orderPricingInfo', 'btnDescuentoFamiliar', 'labelDescuentoFamiliar',
-    'btnDescuentoPersonalizado', 'labelDescuentoPersonalizado',
+    'orderPricingInfo',
     'btnDescClienteFiel', 'btnDescFamiliar', 'btnDescEspecial', 'btnDescPromo',
     'formTotalBox', 'formTotalDisplay', 'orderForm', 'btnSubmitOrder',
     'cliFechaPedido', 'cliNombre', 'cliTel', 'cliDir', 'cantPollo', 'cantCerdo', 'cantMixto',
@@ -1140,9 +1118,6 @@ function confirmarReinicioSistema() {
   state.jornadaIniciada = false;
   state.avisoVentaTotalMostrado = false;
   state.descuentoActivoKey = null;
-  state.descuentoFamiliarActivo = false;
-  state.precioPersonalizadoActivo = false;
-  state.precioPersonalizadoValor = null;
   state.pedidos = [];
   state.costos = [];
   state.secuenciaOrden = 1;
@@ -1393,7 +1368,7 @@ function cambiarVista(vista) {
 }
 
 // =========================================================================
-// REGISTRO DE PEDIDOS, DESCUENTO FAMILIAR, SELECCIÓN EN TABLA Y EDICIÓN
+// REGISTRO DE PEDIDOS, DESCUENTOS, SELECCIÓN EN TABLA Y EDICIÓN
 // =========================================================================
 function leerCantidadesFormulario() {
   return {
@@ -1458,7 +1433,7 @@ function validarYCrearPedido(datos) {
 
   const domicilioValor = datos.domicilio || 0;
   const precioUnitario = Number(datos.precioUnitario) || obtenerPrecioUnitarioActualFormulario();
-  const descuentoFamiliar = precioUnitario === PRECIO_PASTEL_FAMILIAR;
+  const cfgDesc = obtenerConfigDescuentoActivo();
   const fechaInfo = extraerPartesFecha(datos.fechaISO || obtenerFechaHoyISO());
   const quedaAgotadoConEstePedido = inventarioAgotado();
 
@@ -1470,7 +1445,8 @@ function validarYCrearPedido(datos) {
     domi: '',
     domicilioValor,
     precioUnitario,
-    descuentoFamiliar,
+    descuentoTipo: cfgDesc ? cfgDesc.key : null,
+    descuentoMonto: cfgDesc ? cfgDesc.monto : 0,
     cerdo: datos.cerdo,
     pollo: datos.pollo,
     mixto: datos.mixto,
@@ -1548,9 +1524,6 @@ function registrarPedidoManual() {
     dom.cantMixto.value = 0;
     dom.valorDomicilio.value = 0;
     state.descuentoActivoKey = null;
-    state.descuentoFamiliarActivo = false;
-    state.precioPersonalizadoActivo = false;
-    state.precioPersonalizadoValor = null;
 
     sincronizarBotonesDescuento();
     recalcularTotalForm();
@@ -1617,7 +1590,6 @@ function renderizarDetallePedidoSeleccionado() {
           <span class="text-xs font-bold text-[#c4d0b8]">📅 ${escapeHtml(pedido.fecha)}</span>
           <span class="status-badge ${obtenerClaseEstadoPedido(pedido.estado)}">${escapeHtml(pedido.estado)}</span>
           <span class="status-badge ${pedido.estadoCompra === 'Pagado' ? 'buy-badge--pagado' : 'buy-badge--debe'}">${escapeHtml(pedido.estadoCompra)} (${escapeHtml(pedido.medioPago)})</span>
-          ${precioUnit === PRECIO_PASTEL_FAMILIAR ? `<span class="bg-[#e5c100]/15 text-[#e5c100] border border-[#e5c100]/40 text-[11px] font-black px-2 py-0.5 rounded">Familiar $18.000</span>` : ''}
         </div>
         <h4 class="text-lg sm:text-xl font-black text-white">${escapeHtml(pedido.cliente)} <span class="text-sm font-semibold text-[#c4d0b8]">• 📞 ${escapeHtml(pedido.telefono)}</span></h4>
         <p class="text-xs sm:text-sm text-[#d7decb]">📍 ${escapeHtml(pedido.direccion)} • 🍽️ ${escapeHtml(saboresTexto)} (${formatMoney(precioUnit)} c/u) • 💰 Total: <strong class="text-[#a7e068]">${formatMoney(pedido.valor)}</strong></p>
@@ -1662,7 +1634,7 @@ function inferirDescuentoKeyDesdePedido(pedido) {
   const precio = obtenerPrecioPastelPedido(pedido);
   const diff = PRECIO_PASTEL_NORMAL - precio;
   if (diff === 2000) return 'cliente_fiel';
-  if (diff === 3000 || pedido.descuentoFamiliar) return 'familiar';
+  if (diff === 3000) return 'familiar';
   if (diff === 4000) return 'especial';
   if (diff === 6000) return 'promo';
   return null;
@@ -1804,7 +1776,6 @@ function guardarEdicionPedido() {
     precioUnitario,
     descuentoTipo: cfgDesc ? cfgDesc.key : null,
     descuentoMonto: cfgDesc ? cfgDesc.monto : 0,
-    descuentoFamiliar: cfgDesc ? cfgDesc.key === 'familiar' : false,
     valor: (totalPasteles * precioUnitario) + nuevoDomi,
     medioPago: nuevoMedioPago,
     estadoCompra: nuevoEstadoCompra,
@@ -3017,8 +2988,6 @@ function registrarEventos() {
         case 'toggle-discount': alternarDescuentoChip(actionBtn.getAttribute('data-discount-key')); break;
         case 'toggle-edit-discount': alternarDescuentoEdicionChip(actionBtn.getAttribute('data-discount-key')); break;
         case 'toggle-order-summary': alternarResumenFilaPedido(orderId); break;
-        case 'toggle-family-discount': alternarDescuentoFamiliar(); break;
-        case 'set-custom-discount': solicitarPrecioPersonalizado(); break;
         case 'preview-voice': probarVozActual(); break;
         case 'request-logout': solicitarSalirRol(); break;
         case 'cancel-logout': cerrarModalSalirRol(); break;
