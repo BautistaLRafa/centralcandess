@@ -57,6 +57,7 @@ const CREDENCIALES_USUARIOS = {
 const state = {
   inventario: { pollo: 0, cerdo: 0, mixto: 0 },
   mensajeTicket: MENSAJE_TICKET_DEFECTO,
+  mensajeAlineacion: 'center',
   pedidosAlertados: new Set(),
   claveAlertas: '',
   costoBaseReferencia: 0,
@@ -258,6 +259,7 @@ function inicializarFirebase() {
       if (!data) return;
       if (data.inventario) state.inventario = { pollo: 0, cerdo: 0, mixto: 0, ...data.inventario };
       if (typeof data.mensajeTicket === 'string') state.mensajeTicket = data.mensajeTicket;
+      state.mensajeAlineacion = data.mensajeAlineacion || 'center';
       if (typeof data.costoBaseReferencia === 'number') state.costoBaseReferencia = data.costoBaseReferencia;
       if (data.basesDomiciliarios) state.basesDomiciliarios = { Mateo: 50000, Rafael: 50000, ...data.basesDomiciliarios };
       if (typeof data.jornadaIniciada === 'boolean') state.jornadaIniciada = data.jornadaIniciada;
@@ -306,6 +308,7 @@ function sincronizarJornadaFirebase() {
   if (!state.firebaseReady || !jornadaRef) return;
   update(jornadaRef, {
     mensajeTicket: state.mensajeTicket,
+    mensajeAlineacion: state.mensajeAlineacion,
     costoBaseReferencia: state.costoBaseReferencia,
     basesDomiciliarios: state.basesDomiciliarios,
     jornadaIniciada: state.jornadaIniciada,
@@ -424,6 +427,7 @@ function resetearTodoFirebase() {
   set(jornadaRef, {
     inventario: state.inventario,
     mensajeTicket: state.mensajeTicket,
+    mensajeAlineacion: state.mensajeAlineacion,
     costoBaseReferencia: state.costoBaseReferencia,
     basesDomiciliarios: state.basesDomiciliarios,
     jornadaIniciada: state.jornadaIniciada,
@@ -565,8 +569,11 @@ function revisarCambioDeDia() {
 
 async function generarIdPedido(fechaISO = null) {
   const { dd, mm, yy } = extraerPartesFecha(fechaISO);
-  const { numero, sufijo } = await reservarConsecutivo('secuenciaOrden', state.pedidos.map((p) => p.id));
-  return `${dd}${mm}${yy}-${String(numero).padStart(3, '0')}${sufijo}`;
+  // Cada fecha de pedido tiene su propio contador, que empieza en 001.
+  const dia = `${dd}${mm}${yy}`;
+  const idsDelDia = state.pedidos.map((p) => p.id).filter((id) => String(id).startsWith(`${dia}-`));
+  const { numero, sufijo } = await reservarConsecutivo(`consecutivos/${dia}`, idsDelDia);
+  return `${dia}-${String(numero).padStart(3, '0')}${sufijo}`;
 }
 
 function guardarHistorialLocalSolo() {
@@ -574,6 +581,7 @@ function guardarHistorialLocalSolo() {
     const payload = {
       inventario: state.inventario,
       mensajeTicket: state.mensajeTicket,
+      mensajeAlineacion: state.mensajeAlineacion,
       costoBaseReferencia: state.costoBaseReferencia,
       basesDomiciliarios: state.basesDomiciliarios,
       jornadaIniciada: state.jornadaIniciada,
@@ -601,6 +609,7 @@ function cargarHistorialLocal() {
       const saved = JSON.parse(raw);
       if (saved.inventario) state.inventario = { ...state.inventario, ...saved.inventario };
       if (typeof saved.mensajeTicket === 'string') state.mensajeTicket = saved.mensajeTicket;
+      if (saved.mensajeAlineacion) state.mensajeAlineacion = saved.mensajeAlineacion;
       if (typeof saved.costoBaseReferencia === 'number') state.costoBaseReferencia = saved.costoBaseReferencia;
       if (saved.basesDomiciliarios) state.basesDomiciliarios = { ...state.basesDomiciliarios, ...saved.basesDomiciliarios };
       if (typeof saved.jornadaIniciada === 'boolean') state.jornadaIniciada = saved.jornadaIniciada;
@@ -685,7 +694,7 @@ function cacheDomElements() {
     'confirmDriverModal', 'confirmCurrentDriver', 'confirmReturnQueueModal',
     'confirmReturnOrderId', 'modalTitle', 'modalSubtitle', 'initPollo', 'initCerdo',
     'initMixto', 'initCostoProduccion', 'initBaseMateo', 'initBaseRafael', 'pillPollo', 'pillCerdo',
-    'btnAlerta', 'alertCount', 'alertList', 'initMensajeTicket',
+    'btnAlerta', 'alertCount', 'alertList', 'initMensajeTicket', 'initMensajeAlineacion',
     'pillMixto', 'stockPollo', 'stockCerdo', 'stockMixto', 'pillEquilibrio', 'iconEquilibrio',
     'textoEquilibrio', 'btnAdminAjustar', 'btnAdminReiniciar', 'mainNav',
     'countCola', 'countListos', 'countReparto', 'countEntregados', 'kitchenStage',
@@ -1042,7 +1051,7 @@ function prepararEImprimirTicket(pedido) {
   dom.ticketPrintArea.innerHTML = `
     <div class="ticket-card">
       <img src="images/Logocande1.webp" alt="Logo Candelaria" class="ticket-logo ticket-logo--print-black" />
-      <div class="ticket-label" style="font-size: 13px;">PEDIDO: ${escapeHtml(pedido.id)}</div>
+      <div class="ticket-label" style="font-size: 9px;">PEDIDO: ${escapeHtml(pedido.id)}</div>
       <div class="ticket-divider"></div>
 
       <div>
@@ -1088,7 +1097,7 @@ function prepararEImprimirTicket(pedido) {
       </div>
 
       <div class="ticket-divider"></div>
-      <div class="ticket-thanks">${escapeHtml(state.mensajeTicket)}</div>
+      <div class="ticket-thanks" style="text-align: ${escapeHtml(state.mensajeAlineacion)}; white-space: pre-wrap; word-break: break-word;">${escapeHtml(state.mensajeTicket)}</div>
     </div>
   `;
 
@@ -1112,6 +1121,18 @@ function cerrarCuadreEImprimirBalance() {
     <div class="balance-print-row">
       <span><strong>${escapeHtml(d.nombre)}</strong> (Base ${formatMoney(d.baseInicial)} + Efectivo ${formatMoney(d.efectivoCobrado)} | Transf. ${formatMoney(d.transferenciaCobrada)})</span>
       <span><strong>Entrega Caja: ${formatMoney(d.totalEfectivoEntregar)}</strong></span>
+    </div>
+  `).join('');
+
+  const porPrecio = new Map([22000, 20000, 19000, 18000, 16000].map((precio) => [precio, 0]));
+  pedidosValidos(listaActiva).forEach((p) => {
+    const precio = obtenerPrecioPastelPedido(p);
+    porPrecio.set(precio, (porPrecio.get(precio) || 0) + p.totalPasteles);
+  });
+  const filasPreciosHtml = [...porPrecio].map(([precio, cantidad]) => `
+    <div class="balance-print-row">
+      <span>${cantidad} pasteles a ${formatMoney(precio)}</span>
+      <span>${formatMoney(cantidad * precio)}</span>
     </div>
   `).join('');
 
@@ -1147,6 +1168,13 @@ function cerrarCuadreEImprimirBalance() {
       <div class="balance-print-row">
         <span>Utilidad Neta Proyectada (Contando Todo / Inc. Debe)</span>
         <span><strong>${m.utilidadNetaTotal < 0 ? '-' : ''}${formatMoney(Math.abs(m.utilidadNetaTotal))}</strong></span>
+      </div>
+
+      <div style="font-size:13px; font-weight:900; margin-top:16px; border-bottom:2px solid #000; padding-bottom:4px;">PASTELES VENDIDOS POR PRECIO</div>
+      ${filasPreciosHtml}
+      <div class="balance-print-row balance-print-row--total">
+        <span>Total: ${m.vendidos} pasteles</span>
+        <span>${formatMoney(m.ventasPasteles)}</span>
       </div>
 
       <div style="font-size:13px; font-weight:900; margin-top:16px; border-bottom:2px solid #000; padding-bottom:4px;">RESUMEN DE RECAUDO</div>
@@ -1378,6 +1406,7 @@ function precargarFormularioJornada() {
   dom.initBaseMateo.value = state.basesDomiciliarios.Mateo;
   dom.initBaseRafael.value = state.basesDomiciliarios.Rafael;
   if (dom.initMensajeTicket) dom.initMensajeTicket.value = state.mensajeTicket;
+  if (dom.initMensajeAlineacion) dom.initMensajeAlineacion.value = state.mensajeAlineacion;
 }
 
 function solicitarConfirmacionJornada() {
@@ -1389,6 +1418,7 @@ function solicitarConfirmacionJornada() {
   const baseMateo = nonNegInt(dom.initBaseMateo.value);
   const baseRafael = nonNegInt(dom.initBaseRafael.value);
   const mensajeTicket = dom.initMensajeTicket.value.trim() || MENSAJE_TICKET_DEFECTO;
+  const mensajeAlineacion = dom.initMensajeAlineacion.value;
   const final = {
     pollo: state.inventario.pollo + pollo,
     cerdo: state.inventario.cerdo + cerdo,
@@ -1405,7 +1435,7 @@ function solicitarConfirmacionJornada() {
   }
 
   const signo = (n) => (n >= 0 ? `+${n}` : `${n}`);
-  state.valoresJornadaPendientes = { pollo, cerdo, mixto, costoBaseReferencia, baseMateo, baseRafael, mensajeTicket };
+  state.valoresJornadaPendientes = { pollo, cerdo, mixto, costoBaseReferencia, baseMateo, baseRafael, mensajeTicket, mensajeAlineacion };
   dom.confirmUpdateJornadaText.textContent =
     `Inventario: Pollo ${signo(pollo)} (queda ${final.pollo}), Cerdo ${signo(cerdo)} (queda ${final.cerdo}), Mixto ${signo(mixto)} (queda ${final.mixto}) • Costo base: ${formatMoney(costoBaseReferencia)} • Bases: ${formatMoney(baseMateo)} / ${formatMoney(baseRafael)}.`;
   setModalVisible('confirmUpdateJornadaModal', true);
@@ -1418,7 +1448,7 @@ function cancelarConfirmacionJornada() {
 
 async function aplicarActualizacionJornada() {
   if (!state.valoresJornadaPendientes) return;
-  const { pollo, cerdo, mixto, costoBaseReferencia, baseMateo, baseRafael, mensajeTicket } = state.valoresJornadaPendientes;
+  const { pollo, cerdo, mixto, costoBaseReferencia, baseMateo, baseRafael, mensajeTicket, mensajeAlineacion } = state.valoresJornadaPendientes;
   const fuePrimeraApertura = !state.jornadaIniciada;
   state.valoresJornadaPendientes = null;
 
@@ -1431,6 +1461,7 @@ async function aplicarActualizacionJornada() {
   }
 
   state.mensajeTicket = mensajeTicket;
+  state.mensajeAlineacion = mensajeAlineacion;
   state.costoBaseReferencia = costoBaseReferencia;
   state.basesDomiciliarios = { Mateo: baseMateo, Rafael: baseRafael };
   state.jornadaIniciada = true;
@@ -2875,13 +2906,14 @@ function exportarReporteExcel() {
     const descuentoUnidad = PRECIO_PASTEL_NORMAL - precioUnitario;
     return {
     'FECHA DE PEDIDO': p.fecha,
-    ID: p.id,
-    CLIENTE: p.cliente,
+    'HORA DE PEDIDO': formatHora(p.creadoEn),
+    'ID': p.id,
+    'CLIENTE': p.cliente,
     'ESTADO PEDIDO': p.estado,
-    DOMICILIARIO: p.domi || '-',
-    CERDO: p.cerdo,
-    POLLO: p.pollo,
-    MIXTO: p.mixto,
+    'DOMICILIARIO': p.domi || '-',
+    'CERDO': p.cerdo,
+    'POLLO': p.pollo,
+    'MIXTO': p.mixto,
     'TOTAL PASTELES': p.totalPasteles,
     'PRECIO NORMAL': PRECIO_PASTEL_NORMAL,
     'TIPO DE DESCUENTO': claveDesc ? TIPOS_DESCUENTO[claveDesc].label : 'Sin descuento',
@@ -2889,13 +2921,13 @@ function exportarReporteExcel() {
     'DESCUENTO TOTAL': descuentoUnidad * p.totalPasteles,
     'PRECIO UNITARIO': precioUnitario,
     'SUBTOTAL PASTELES': precioUnitario * p.totalPasteles,
-    DIRECCION: p.direccion,
-    TELEFONO: p.telefono,
     'VALOR DOMICILIO': p.domicilioValor || 0,
     'VALOR TOTAL': p.valor,
     'MEDIO DE PAGO': p.medioPago,
     'ESTADO COMPRA': p.estadoCompra,
-    OBSERVACION: p.obs || '-',
+    'DIRECCION': p.direccion,
+    'TELEFONO': p.telefono,
+    'OBSERVACION': p.obs || '-',
     'MOTIVO CANCELACION': p.motivoCancelacion || '-'
     };
   });
