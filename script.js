@@ -5,7 +5,9 @@ import {
   set,
   update,
   remove,
-  onValue
+  onValue,
+  runTransaction,
+  increment
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js";
 import { firebaseConfig } from "./firebase-config.js";
 
@@ -21,6 +23,9 @@ const VOICE_PREF_KEY = 'centralcandess_voz_seleccionada';
 const VOICE_SPEED_KEY = 'centralcandess_voz_velocidad';
 const SIDEBAR_PREF_KEY = 'centralcandess_sidebar_colapsado';
 const RUTA_CAMPANA = 'sounds/campana-de-box.mp3';
+const RUTA_ALERTA = 'sounds/alerta.mp3';
+const MINUTOS_ALERTA = 40;
+const MENSAJE_TICKET_DEFECTO = '¡Gracias por preferirnos!';
 
 const VELOCIDADES_VOZ = {
   lenta: { rate: 0.82, label: 'Lenta' },
@@ -49,15 +54,11 @@ const CREDENCIALES_USUARIOS = {
   }
 };
 
-const MUESTRAS_SHEETS = [
-  { cliente: 'Andrés Mendoza', telefono: '3015551234', direccion: 'Cra 19 # 15-40, El Jardín', pollo: 2, cerdo: 1, mixto: 0, domicilio: 4000, medioPago: 'Transferencia', estadoCompra: 'Pagado', obs: 'Con bastante ají' },
-  { cliente: 'Camila Torres', telefono: '3104449876', direccion: 'Calle 14 # 4-20, Centro Histórico', pollo: 0, cerdo: 2, mixto: 2, domicilio: 3000, medioPago: 'Efectivo', estadoCompra: 'Debe', obs: 'Lleva cambio de $100.000' },
-  { cliente: 'Jorge Eliecer Ruiz', telefono: '3208887766', direccion: 'Av. Libertador # 26-15, Mamatoco', pollo: 1, cerdo: 1, mixto: 1, domicilio: 5000, medioPago: 'Efectivo', estadoCompra: 'Debe', obs: 'Tocar timbre apartamento 302' },
-  { cliente: 'Valentina Barros', telefono: '3152223344', direccion: 'Calle 29 # 12-08, Los Ángeles', pollo: 3, cerdo: 0, mixto: 1, domicilio: 4000, medioPago: 'Transferencia', estadoCompra: 'Pagado', obs: '' }
-];
-
 const state = {
-  inventario: { pollo: 40, cerdo: 35, mixto: 25 },
+  inventario: { pollo: 0, cerdo: 0, mixto: 0 },
+  mensajeTicket: MENSAJE_TICKET_DEFECTO,
+  pedidosAlertados: new Set(),
+  claveAlertas: '',
   costoBaseReferencia: 0,
   basesDomiciliarios: { Mateo: 50000, Rafael: 50000 },
   jornadaIniciada: false,
@@ -89,7 +90,12 @@ const state = {
   audioHabilitado: false,
   audioCtx: null,
   vocesDisponibles: [],
-  firebaseReady: false
+  firebaseReady: false,
+  firebaseConectado: false,
+  fechaHoyAplicada: '',
+  guardandoEdicion: false,
+  guardandoPedido: false,
+  guardandoCosto: false
 };
 
 const dom = {};
@@ -243,10 +249,15 @@ function inicializarFirebase() {
     costosRef = ref(db, 'costos');
     state.firebaseReady = true;
 
+    onValue(ref(db, '.info/connected'), (snap) => {
+      state.firebaseConectado = snap.val() === true;
+    });
+
     onValue(jornadaRef, (snap) => {
       const data = snap.val();
       if (!data) return;
       if (data.inventario) state.inventario = { pollo: 0, cerdo: 0, mixto: 0, ...data.inventario };
+      if (typeof data.mensajeTicket === 'string') state.mensajeTicket = data.mensajeTicket;
       if (typeof data.costoBaseReferencia === 'number') state.costoBaseReferencia = data.costoBaseReferencia;
       if (data.basesDomiciliarios) state.basesDomiciliarios = { Mateo: 50000, Rafael: 50000, ...data.basesDomiciliarios };
       if (typeof data.jornadaIniciada === 'boolean') state.jornadaIniciada = data.jornadaIniciada;
@@ -257,7 +268,7 @@ function inicializarFirebase() {
       guardarHistorialLocalSolo();
       actualizarBarraInventario();
       actualizarTodasLasVistas();
-      verificarVentaTotal();
+      if (!state.guardandoPedido) verificarVentaTotal();
     }, (err) => {
       console.warn('Error escuchando jornada en Firebase:', err);
     });
@@ -294,21 +305,94 @@ function inicializarFirebase() {
 function sincronizarJornadaFirebase() {
   if (!state.firebaseReady || !jornadaRef) return;
   update(jornadaRef, {
-    inventario: state.inventario,
+    mensajeTicket: state.mensajeTicket,
     costoBaseReferencia: state.costoBaseReferencia,
     basesDomiciliarios: state.basesDomiciliarios,
     jornadaIniciada: state.jornadaIniciada,
     avisoVentaTotalMostrado: state.avisoVentaTotalMostrado,
-    secuenciaOrden: state.secuenciaOrden,
-    secuenciaCosto: state.secuenciaCosto,
     actualizadoEn: Date.now()
   }).catch((err) => console.warn('Error guardando jornada en Firebase:', err));
+}
+
+// El inventario es global: solo se suma o resta, nunca se reemplaza el total,
+// para que un equipo no pise los movimientos de otro.
+function ajustarInventario(deltas) {
+  const cambios = {};
+  SABORES.forEach((sabor) => {
+    const delta = deltas[sabor] || 0;
+    if (!delta) return;
+    state.inventario[sabor] += delta;
+    cambios[sabor] = increment(delta);
+  });
+  if (!state.firebaseReady || !db || !Object.keys(cambios).length) return;
+  update(ref(db, 'jornada/inventario'), cambios).catch((err) => {
+    console.warn('Error actualizando inventario en Firebase:', err);
+    mostrarToast('❌ No se pudo actualizar el inventario en la nube.', 'error', 8000);
+  });
+}
+
+// Aparta pasteles de forma atómica: si dos equipos piden las últimas unidades al
+// tiempo, Firebase solo le confirma a uno. 'consumo' positivo descuenta y negativo devuelve.
+async function reservarInventario(consumo) {
+  const calcular = (actual) => {
+    const nuevo = { ...actual };
+    for (const sabor of SABORES) {
+      nuevo[sabor] = (Number(actual[sabor]) || 0) - (consumo[sabor] || 0);
+      if (consumo[sabor] > 0 && nuevo[sabor] < 0) return undefined;
+    }
+    return nuevo;
+  };
+
+  if (!state.firebaseReady) {
+    const nuevo = calcular(state.inventario);
+    if (!nuevo) {
+      mostrarToast('❌ Inventario insuficiente.', 'error', 6500);
+      return false;
+    }
+    state.inventario = nuevo;
+    return true;
+  }
+
+  const sinConexion = '📡 Sin conexión: no se puede confirmar el inventario. No se guardó; intenta de nuevo.';
+  if (!state.firebaseConectado) {
+    mostrarToast(sinConexion, 'error', 8000);
+    return false;
+  }
+
+  const transaccion = runTransaction(
+    ref(db, 'jornada/inventario'),
+    (actual) => (actual === null ? null : calcular(actual)),
+    { applyLocally: false }
+  );
+  try {
+    const resultado = await Promise.race([
+      transaccion,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Tiempo agotado')), 8000))
+    ]);
+    const valor = resultado.snapshot.val();
+    if (!resultado.committed || !valor) {
+      mostrarToast('❌ Inventario insuficiente: otro equipo pudo haber tomado esas unidades.', 'error', 6500);
+      return false;
+    }
+    state.inventario = { pollo: 0, cerdo: 0, mixto: 0, ...valor };
+    actualizarBarraInventario();
+    return true;
+  } catch (err) {
+    console.warn('No se pudo confirmar el inventario:', err);
+    // Si Firebase la confirma tarde, se devuelven las unidades apartadas.
+    transaccion.then((r) => {
+      if (r.committed && r.snapshot.val()) ajustarInventario(consumo);
+    }).catch(() => {});
+    mostrarToast(sinConexion, 'error', 8000);
+    return false;
+  }
 }
 
 function guardarPedidoFirebase(pedido) {
   if (!state.firebaseReady || !db || !pedido || !pedido.id) return;
   set(ref(db, `pedidos/${pedido.id}`), pedido).catch((err) => {
     console.warn('Error guardando pedido en Firebase:', err);
+    mostrarToast(`❌ El pedido ${pedido.id} NO se guardó en la nube. Anótalo y revisa la conexión.`, 'error', 10000);
   });
 }
 
@@ -339,6 +423,7 @@ function resetearTodoFirebase() {
   set(ref(db, 'costos'), null).catch(() => {});
   set(jornadaRef, {
     inventario: state.inventario,
+    mensajeTicket: state.mensajeTicket,
     costoBaseReferencia: state.costoBaseReferencia,
     basesDomiciliarios: state.basesDomiciliarios,
     jornadaIniciada: state.jornadaIniciada,
@@ -432,16 +517,63 @@ function establecerFechaHoyPorDefecto() {
   }
 }
 
-function generarIdPedido(fechaISO = null) {
+// Reserva un consecutivo único. Firebase lo entrega de forma atómica, así dos
+// equipos nunca reciben el mismo número y el contador no puede retroceder.
+async function reservarConsecutivo(campo, idsExistentes) {
+  const mayorExistente = idsExistentes.reduce((max, id) => {
+    const m = String(id).match(/-(\d+)/);
+    return m ? Math.max(max, Number(m[1])) : max;
+  }, 0);
+  const minimo = Math.max(Number(state[campo]) || 1, mayorExistente + 1);
+
+  if (state.firebaseReady && state.firebaseConectado) {
+    try {
+      const resultado = await Promise.race([
+        runTransaction(ref(db, `jornada/${campo}`), (actual) => Math.max(Number(actual) || 1, minimo) + 1),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Tiempo agotado')), 5000))
+      ]);
+      if (resultado.committed) {
+        const siguiente = resultado.snapshot.val();
+        state[campo] = siguiente;
+        return { numero: siguiente - 1, sufijo: '' };
+      }
+    } catch (err) {
+      console.warn('No se pudo reservar el consecutivo en Firebase:', err);
+    }
+  }
+
+  // Sin conexión: se agrega un sufijo aleatorio para no pisar registros de otro equipo.
+  state[campo] = minimo + 1;
+  const sufijo = state.firebaseReady ? `-${Math.random().toString(36).slice(2, 6).toUpperCase()}` : '';
+  return { numero: minimo, sufijo };
+}
+
+// Si la página quedó abierta y cambió el día, pasa a hoy los campos que seguían
+// en la fecha anterior. Una fecha elegida a mano se respeta.
+function revisarCambioDeDia() {
+  const hoy = obtenerFechaHoyISO();
+  const anterior = state.fechaHoyAplicada;
+  if (!anterior || anterior === hoy) return;
+  state.fechaHoyAplicada = hoy;
+  [dom.cliFechaPedido, dom.costFecha, dom.historyFilterDate, dom.pedidosFilterDate].forEach((campo) => {
+    if (campo && (!campo.value || campo.value === anterior)) campo.value = hoy;
+  });
+  if (state.filtroHistorialFecha === anterior) state.filtroHistorialFecha = hoy;
+  actualizarBarraInventario();
+  actualizarTodasLasVistas();
+}
+
+async function generarIdPedido(fechaISO = null) {
   const { dd, mm, yy } = extraerPartesFecha(fechaISO);
-  const num = String(state.secuenciaOrden++).padStart(3, '0');
-  return `${dd}${mm}${yy}-${num}`;
+  const { numero, sufijo } = await reservarConsecutivo('secuenciaOrden', state.pedidos.map((p) => p.id));
+  return `${dd}${mm}${yy}-${String(numero).padStart(3, '0')}${sufijo}`;
 }
 
 function guardarHistorialLocalSolo() {
   try {
     const payload = {
       inventario: state.inventario,
+      mensajeTicket: state.mensajeTicket,
       costoBaseReferencia: state.costoBaseReferencia,
       basesDomiciliarios: state.basesDomiciliarios,
       jornadaIniciada: state.jornadaIniciada,
@@ -468,6 +600,7 @@ function cargarHistorialLocal() {
     if (raw) {
       const saved = JSON.parse(raw);
       if (saved.inventario) state.inventario = { ...state.inventario, ...saved.inventario };
+      if (typeof saved.mensajeTicket === 'string') state.mensajeTicket = saved.mensajeTicket;
       if (typeof saved.costoBaseReferencia === 'number') state.costoBaseReferencia = saved.costoBaseReferencia;
       if (saved.basesDomiciliarios) state.basesDomiciliarios = { ...state.basesDomiciliarios, ...saved.basesDomiciliarios };
       if (typeof saved.jornadaIniciada === 'boolean') state.jornadaIniciada = saved.jornadaIniciada;
@@ -536,7 +669,6 @@ function sincronizarControlesFiltroJornada() {
 function cacheDomElements() {
   const ids = [
     'toastContainer', 'sidebarBackdrop', 'appSidebar', 'sidebarToggleImg', 'btnToggleSidebar',
-    'btnSimularPedidoSidebar',
     'headerDateDisplay', 'headerTimeDisplay',
     'voiceSelect', 'voiceSpeedSelect', 'ticketPrintArea',
     'roleSelectModal', 'loginForm', 'loginUser', 'loginPass',
@@ -553,6 +685,7 @@ function cacheDomElements() {
     'confirmDriverModal', 'confirmCurrentDriver', 'confirmReturnQueueModal',
     'confirmReturnOrderId', 'modalTitle', 'modalSubtitle', 'initPollo', 'initCerdo',
     'initMixto', 'initCostoProduccion', 'initBaseMateo', 'initBaseRafael', 'pillPollo', 'pillCerdo',
+    'btnAlerta', 'alertCount', 'alertList', 'initMensajeTicket',
     'pillMixto', 'stockPollo', 'stockCerdo', 'stockMixto', 'pillEquilibrio', 'iconEquilibrio',
     'textoEquilibrio', 'btnAdminAjustar', 'btnAdminReiniciar', 'mainNav',
     'countCola', 'countListos', 'countReparto', 'countEntregados', 'kitchenStage',
@@ -561,7 +694,7 @@ function cacheDomElements() {
     'formTotalBox', 'formTotalDisplay', 'orderForm', 'btnSubmitOrder',
     'cliFechaPedido', 'cliNombre', 'cliTel', 'cliDir', 'cantPollo', 'cantCerdo', 'cantMixto',
     'valorDomicilio', 'cliPago', 'cliEstadoCompra', 'cliObs',
-    'selectedOrderCard', 'pedidosFilterMode', 'pedidosFilterDate',
+    'pedidosFilterMode', 'pedidosFilterDate',
     'historyFilterMode', 'historyFilterDate', 'sheetsSearchInput', 'sheetsTableBody',
     'costForm', 'costFecha', 'costCategoria', 'costItem', 'costValor', 'costDescripcion',
     'costosTotalDisplay', 'costsTableBody',
@@ -902,12 +1035,14 @@ function prepararEImprimirTicket(pedido) {
   if (pedido.cerdo > 0) lineasPedido.push(`${pedido.cerdo}  Cerdo`);
   if (pedido.mixto > 0) lineasPedido.push(`${pedido.mixto}  Mixto`);
 
-  const subtotalPasteles = (pedido.totalPasteles || 0) * obtenerPrecioPastelPedido(pedido);
+  const descuentoTotal = (PRECIO_PASTEL_NORMAL - obtenerPrecioPastelPedido(pedido)) * (pedido.totalPasteles || 0);
+  const subtotalPasteles = (pedido.totalPasteles || 0) * PRECIO_PASTEL_NORMAL;
   const valorDomicilioTicket = pedido.domicilioValor || 0;
 
   dom.ticketPrintArea.innerHTML = `
     <div class="ticket-card">
       <img src="images/Logocande1.webp" alt="Logo Candelaria" class="ticket-logo ticket-logo--print-black" />
+      <div class="ticket-label" style="font-size: 13px;">PEDIDO: ${escapeHtml(pedido.id)}</div>
       <div class="ticket-divider"></div>
 
       <div>
@@ -939,6 +1074,11 @@ function prepararEImprimirTicket(pedido) {
               <span>+Domicilio:</span>
               <span>${formatMoney(valorDomicilioTicket).replace('$', '').trim()}</span>
             </div>
+            ${descuentoTotal > 0 ? `
+            <div class="ticket-breakdown-line">
+              <span>Descuento:</span>
+              <span>-${formatMoney(descuentoTotal).replace('$', '').trim()}</span>
+            </div>` : ''}
             <div class="ticket-breakdown-line ticket-breakdown-line--total">
               <div class="ticket-label">TOTAL</div>
               <div class="ticket-total-amount">${formatMoney(pedido.valor).replace('$', '').trim()}</div>
@@ -948,7 +1088,7 @@ function prepararEImprimirTicket(pedido) {
       </div>
 
       <div class="ticket-divider"></div>
-      <div class="ticket-thanks">¡Gracias por preferirnos!</div>
+      <div class="ticket-thanks">${escapeHtml(state.mensajeTicket)}</div>
     </div>
   `;
 
@@ -1031,12 +1171,6 @@ function cerrarCuadreEImprimirBalance() {
 // =========================================================================
 // SESIÓN, CONTROL DE ACCESO POR ROL Y REINICIO DEL SISTEMA
 // =========================================================================
-function actualizarVisibilidadSimularPedido() {
-  if (!dom.btnSimularPedidoSidebar) return;
-  const permitido = state.usuarioActivo === 'admin' || state.usuarioActivo === 'operacion';
-  dom.btnSimularPedidoSidebar.classList.toggle('hidden', !permitido);
-}
-
 function iniciarSesionUsuario() {
   const userKey = dom.loginUser.value;
   const passInput = dom.loginPass.value.trim();
@@ -1055,7 +1189,6 @@ function iniciarSesionUsuario() {
   const esAdmin = state.usuarioActivo === 'admin';
   if (dom.btnAdminAjustar) dom.btnAdminAjustar.classList.toggle('hidden', !configUser.vistasPermitidas.includes('jornada'));
   if (dom.btnAdminReiniciar) dom.btnAdminReiniciar.classList.toggle('hidden', !esAdmin);
-  actualizarVisibilidadSimularPedido();
 
   document.querySelectorAll('#mainNav .nav-btn').forEach((btn) => {
     const vistaBtn = btn.getAttribute('data-view');
@@ -1088,11 +1221,11 @@ function confirmarSalirRol() {
   state.usuarioActivo = null;
   state.domiciliarioActivo = null;
   state.pedidosExpandidosDomi = [];
-  actualizarVisibilidadSimularPedido();
   dom.driverPanel.classList.add('hidden');
   dom.driverLogin.classList.remove('hidden');
   setModalVisible('roleSelectModal', true);
   renderizarDomiciliario();
+  revisarAlertas();
 }
 
 function solicitarReinicioSistema() {
@@ -1112,7 +1245,7 @@ function confirmarReinicioSistema() {
   cerrarModalReinicioSistema();
   localStorage.removeItem(STORAGE_KEY);
 
-  state.inventario = { pollo: 40, cerdo: 35, mixto: 25 };
+  state.inventario = { pollo: 0, cerdo: 0, mixto: 0 };
   state.costoBaseReferencia = 0;
   state.basesDomiciliarios = { Mateo: 50000, Rafael: 50000 };
   state.jornadaIniciada = false;
@@ -1138,7 +1271,7 @@ function confirmarReinicioSistema() {
   actualizarTodasLasVistas();
   verificarVentaTotal();
   cambiarVista('jornada');
-  mostrarToast('🔄 Sistema reiniciado en local y Firebase. Listo para nueva simulación.', 'success');
+  mostrarToast('🔄 Sistema reiniciado en local y Firebase. Listo para empezar de cero.', 'success');
 }
 
 // =========================================================================
@@ -1154,7 +1287,7 @@ function minimoPastelesEquilibrio() {
 }
 
 function inventarioAgotado() {
-  return (state.inventario.pollo + state.inventario.cerdo + state.inventario.mixto) <= 0;
+  return state.jornadaIniciada && (state.inventario.pollo + state.inventario.cerdo + state.inventario.mixto) <= 0;
 }
 
 function poblarResumenVentaTotal() {
@@ -1237,30 +1370,44 @@ function reiniciarNuevaProduccion() {
 
 function precargarFormularioJornada() {
   if (!dom.initPollo) return;
-  dom.initPollo.value = state.inventario.pollo;
-  dom.initCerdo.value = state.inventario.cerdo;
-  dom.initMixto.value = state.inventario.mixto;
+  // Las casillas de inventario son "cantidad a sumar", por eso inician en 0.
+  dom.initPollo.value = 0;
+  dom.initCerdo.value = 0;
+  dom.initMixto.value = 0;
   if (dom.initCostoProduccion) dom.initCostoProduccion.value = state.costoBaseReferencia;
   dom.initBaseMateo.value = state.basesDomiciliarios.Mateo;
   dom.initBaseRafael.value = state.basesDomiciliarios.Rafael;
+  if (dom.initMensajeTicket) dom.initMensajeTicket.value = state.mensajeTicket;
 }
 
 function solicitarConfirmacionJornada() {
-  const pollo = nonNegInt(dom.initPollo.value);
-  const cerdo = nonNegInt(dom.initCerdo.value);
-  const mixto = nonNegInt(dom.initMixto.value);
+  const entero = (input) => parseInt(input.value, 10) || 0;
+  const pollo = entero(dom.initPollo);
+  const cerdo = entero(dom.initCerdo);
+  const mixto = entero(dom.initMixto);
   const costoBaseReferencia = dom.initCostoProduccion ? nonNegInt(dom.initCostoProduccion.value) : 0;
   const baseMateo = nonNegInt(dom.initBaseMateo.value);
   const baseRafael = nonNegInt(dom.initBaseRafael.value);
+  const mensajeTicket = dom.initMensajeTicket.value.trim() || MENSAJE_TICKET_DEFECTO;
+  const final = {
+    pollo: state.inventario.pollo + pollo,
+    cerdo: state.inventario.cerdo + cerdo,
+    mixto: state.inventario.mixto + mixto
+  };
 
-  if (pollo + cerdo + mixto === 0) {
+  if ([[pollo, final.pollo], [cerdo, final.cerdo], [mixto, final.mixto]].some(([d, f]) => d < 0 && f < 0)) {
+    mostrarToast('⚠️ No puedes restar más pasteles de los que hay en inventario.', 'warning');
+    return;
+  }
+  if (!state.jornadaIniciada && final.pollo + final.cerdo + final.mixto <= 0) {
     mostrarToast('⚠️ Debes ingresar al menos 1 pastel en el inventario.', 'warning');
     return;
   }
 
-  state.valoresJornadaPendientes = { pollo, cerdo, mixto, costoBaseReferencia, baseMateo, baseRafael };
+  const signo = (n) => (n >= 0 ? `+${n}` : `${n}`);
+  state.valoresJornadaPendientes = { pollo, cerdo, mixto, costoBaseReferencia, baseMateo, baseRafael, mensajeTicket };
   dom.confirmUpdateJornadaText.textContent =
-    `Inventario: ${pollo} Pollo, ${cerdo} Cerdo, ${mixto} Mixto • Costo base: ${formatMoney(costoBaseReferencia)} • Bases: ${formatMoney(baseMateo)} / ${formatMoney(baseRafael)}.`;
+    `Inventario: Pollo ${signo(pollo)} (queda ${final.pollo}), Cerdo ${signo(cerdo)} (queda ${final.cerdo}), Mixto ${signo(mixto)} (queda ${final.mixto}) • Costo base: ${formatMoney(costoBaseReferencia)} • Bases: ${formatMoney(baseMateo)} / ${formatMoney(baseRafael)}.`;
   setModalVisible('confirmUpdateJornadaModal', true);
 }
 
@@ -1269,19 +1416,28 @@ function cancelarConfirmacionJornada() {
   setModalVisible('confirmUpdateJornadaModal', false);
 }
 
-function aplicarActualizacionJornada() {
+async function aplicarActualizacionJornada() {
   if (!state.valoresJornadaPendientes) return;
-  const { pollo, cerdo, mixto, costoBaseReferencia, baseMateo, baseRafael } = state.valoresJornadaPendientes;
+  const { pollo, cerdo, mixto, costoBaseReferencia, baseMateo, baseRafael, mensajeTicket } = state.valoresJornadaPendientes;
   const fuePrimeraApertura = !state.jornadaIniciada;
+  state.valoresJornadaPendientes = null;
 
-  state.inventario = { pollo, cerdo, mixto };
+  // Las correcciones (números negativos) no pueden dejar el inventario bajo cero.
+  if (pollo < 0 || cerdo < 0 || mixto < 0) {
+    setModalVisible('confirmUpdateJornadaModal', false);
+    if (!(await reservarInventario({ pollo: -pollo, cerdo: -cerdo, mixto: -mixto }))) return;
+  } else {
+    ajustarInventario({ pollo, cerdo, mixto });
+  }
+
+  state.mensajeTicket = mensajeTicket;
   state.costoBaseReferencia = costoBaseReferencia;
   state.basesDomiciliarios = { Mateo: baseMateo, Rafael: baseRafael };
   state.jornadaIniciada = true;
   state.avisoVentaTotalMostrado = false;
-  state.valoresJornadaPendientes = null;
   desbloquearAudio();
   guardarHistorialLocal();
+  precargarFormularioJornada();
 
   setModalVisible('confirmUpdateJornadaModal', false);
   setModalVisible('soldOutModal', false);
@@ -1296,6 +1452,10 @@ function aplicarActualizacionJornada() {
 }
 
 function actualizarBarraInventario() {
+  SABORES.forEach((sabor) => {
+    const el = document.getElementById(`stockActual-${sabor}`);
+    if (el) el.textContent = `Hay ${state.inventario[sabor]} en inventario`;
+  });
   dom.stockPollo.textContent = state.inventario.pollo;
   dom.stockCerdo.textContent = state.inventario.cerdo;
   dom.stockMixto.textContent = state.inventario.mixto;
@@ -1395,7 +1555,7 @@ function recalcularTotalForm() {
   }
 }
 
-function validarYCrearPedido(datos) {
+async function validarYCrearPedido(datos) {
   if (inventarioAgotado()) {
     verificarVentaTotal();
     return false;
@@ -1406,6 +1566,11 @@ function validarYCrearPedido(datos) {
     mostrarToast('⚠️ Debes seleccionar al menos 1 pastel.', 'warning');
     return false;
   }
+
+  // Se capturan antes de esperar el ID, para que no cambien mientras tanto.
+  const precioUnitario = Number(datos.precioUnitario) || obtenerPrecioUnitarioActualFormulario();
+  const cfgDesc = obtenerConfigDescuentoActivo();
+  const fechaInfo = extraerPartesFecha(datos.fechaISO || obtenerFechaHoyISO());
 
   const etiquetas = { pollo: 'Pollo', cerdo: 'Cerdo', mixto: 'Mixto' };
   const faltantes = SABORES.reduce((acc, sabor) => {
@@ -1426,19 +1591,17 @@ function validarYCrearPedido(datos) {
     return false;
   }
 
-  SABORES.forEach((sabor) => {
-    state.inventario[sabor] -= datos[sabor];
-  });
+  const reservado = await reservarInventario({ pollo: datos.pollo, cerdo: datos.cerdo, mixto: datos.mixto });
+  if (!reservado) return false;
+  const idPedido = await generarIdPedido(fechaInfo.iso);
+  actualizarBarraInventario();
   actualizarBarraInventario();
 
   const domicilioValor = datos.domicilio || 0;
-  const precioUnitario = Number(datos.precioUnitario) || obtenerPrecioUnitarioActualFormulario();
-  const cfgDesc = obtenerConfigDescuentoActivo();
-  const fechaInfo = extraerPartesFecha(datos.fechaISO || obtenerFechaHoyISO());
   const quedaAgotadoConEstePedido = inventarioAgotado();
 
   const nuevoPedido = {
-    id: generarIdPedido(fechaInfo.iso),
+    id: idPedido,
     fecha: obtenerFechaFormateada(fechaInfo.iso),
     fechaISO: fechaInfo.iso,
     cliente: datos.cliente,
@@ -1491,7 +1654,9 @@ function validarYCrearPedido(datos) {
   return nuevoPedido;
 }
 
-function registrarPedidoManual() {
+async function registrarPedidoManual() {
+  if (state.guardandoPedido) return;
+  revisarCambioDeDia();
   if (inventarioAgotado()) {
     verificarVentaTotal();
     return;
@@ -1512,9 +1677,15 @@ function registrarPedidoManual() {
     return;
   }
 
-  const creado = validarYCrearPedido({
-    fechaISO, cliente, telefono, direccion, medioPago, estadoCompra, domicilio, pollo, cerdo, mixto, obs, precioUnitario
-  });
+  state.guardandoPedido = true;
+  let creado = false;
+  try {
+    creado = await validarYCrearPedido({
+      fechaISO, cliente, telefono, direccion, medioPago, estadoCompra, domicilio, pollo, cerdo, mixto, obs, precioUnitario
+    });
+  } finally {
+    state.guardandoPedido = false;
+  }
 
   if (creado) {
     dom.orderForm.reset();
@@ -1531,96 +1702,9 @@ function registrarPedidoManual() {
   }
 }
 
-function simularRegistroDesdeSheets() {
-  if (inventarioAgotado()) {
-    verificarVentaTotal();
-    return;
-  }
-
-  const base = MUESTRAS_SHEETS[Math.floor(Math.random() * MUESTRAS_SHEETS.length)];
-  let pollo = Math.min(base.pollo, state.inventario.pollo);
-  let cerdo = Math.min(base.cerdo, state.inventario.cerdo);
-  let mixto = Math.min(base.mixto, state.inventario.mixto);
-
-  if (pollo + cerdo + mixto === 0) {
-    if (state.inventario.pollo > 0) pollo = 1;
-    else if (state.inventario.cerdo > 0) cerdo = 1;
-    else if (state.inventario.mixto > 0) mixto = 1;
-  }
-
-  const creado = validarYCrearPedido({ ...base, pollo, cerdo, mixto });
-  if (creado) {
-    mostrarToast(`📊 Pedido simulado: ${creado.id} (${creado.cliente})`, 'info');
-  }
-}
-
 function seleccionarPedidoEnTabla(id) {
   state.pedidoSeleccionadoId = state.pedidoSeleccionadoId === id ? null : id;
-  renderizarDetallePedidoSeleccionado();
   renderizarTablaSheets();
-}
-
-function renderizarDetallePedidoSeleccionado() {
-  if (!dom.selectedOrderCard) return;
-
-  const pedido = state.pedidoSeleccionadoId
-    ? state.pedidos.find((p) => p.id === state.pedidoSeleccionadoId)
-    : null;
-
-  if (!pedido) {
-    dom.selectedOrderCard.classList.add('hidden');
-    dom.selectedOrderCard.innerHTML = '';
-    return;
-  }
-
-  const puedeEditarOCancelar = pedido.estado !== 'Cancelado';
-  const saboresTexto = [
-    pedido.pollo > 0 ? `${pedido.pollo} Pollo` : '',
-    pedido.cerdo > 0 ? `${pedido.cerdo} Cerdo` : '',
-    pedido.mixto > 0 ? `${pedido.mixto} Mixto` : ''
-  ].filter(Boolean).join(' • ');
-  const precioUnit = obtenerPrecioPastelPedido(pedido);
-
-  dom.selectedOrderCard.classList.remove('hidden');
-  dom.selectedOrderCard.innerHTML = `
-    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-      <div class="space-y-1">
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="candelaria-btn-primary text-xs font-black px-2.5 py-0.5 rounded-md">SELECCIONADO #${escapeHtml(pedido.id)}</span>
-          <span class="text-xs font-bold text-[#c4d0b8]">📅 ${escapeHtml(pedido.fecha)}</span>
-          <span class="status-badge ${obtenerClaseEstadoPedido(pedido.estado)}">${escapeHtml(pedido.estado)}</span>
-          <span class="status-badge ${pedido.estadoCompra === 'Pagado' ? 'buy-badge--pagado' : 'buy-badge--debe'}">${escapeHtml(pedido.estadoCompra)} (${escapeHtml(pedido.medioPago)})</span>
-        </div>
-        <h4 class="text-lg sm:text-xl font-black text-white">${escapeHtml(pedido.cliente)} <span class="text-sm font-semibold text-[#c4d0b8]">• 📞 ${escapeHtml(pedido.telefono)}</span></h4>
-        <p class="text-xs sm:text-sm text-[#d7decb]">📍 ${escapeHtml(pedido.direccion)} • 🍽️ ${escapeHtml(saboresTexto)} (${formatMoney(precioUnit)} c/u) • 💰 Total: <strong class="text-[#a7e068]">${formatMoney(pedido.valor)}</strong></p>
-        ${pedido.obs ? `<p class="text-xs text-[#fef08a]">📌 Obs: ${escapeHtml(pedido.obs)}</p>` : ''}
-        ${pedido.motivoCancelacion ? `<p class="text-xs text-red-300 font-bold">🚫 Motivo cancelación: ${escapeHtml(pedido.motivoCancelacion)}</p>` : ''}
-      </div>
-
-      <div class="flex flex-wrap items-center gap-2 shrink-0">
-        <button type="button" data-action="print-ticket" data-order-id="${pedido.id}" class="candelaria-btn-secondary hover:border-[#e5c100] font-extrabold px-3.5 py-2.5 rounded-xl text-xs transition cursor-pointer flex items-center gap-1.5">
-          <i class="bi bi-printer-fill text-[#e5c100]"></i>
-          <span>Imprimir Ticket</span>
-        </button>
-
-        ${puedeEditarOCancelar ? `
-          <button type="button" data-action="open-edit-order" data-order-id="${pedido.id}" class="candelaria-btn-primary font-extrabold px-3.5 py-2.5 rounded-xl text-xs transition cursor-pointer flex items-center gap-1.5">
-            <i class="bi bi-pencil-square"></i>
-            <span>Editar Pedido</span>
-          </button>
-
-          <button type="button" data-action="open-cancel-order" data-order-id="${pedido.id}" class="bg-red-600 hover:bg-red-500 text-white font-extrabold px-3.5 py-2.5 rounded-xl text-xs transition cursor-pointer flex items-center gap-1.5">
-            <i class="bi bi-x-circle-fill"></i>
-            <span>Cancelar Pedido</span>
-          </button>
-        ` : ''}
-
-        <button type="button" data-action="deselect-order" class="candelaria-btn-secondary px-3 py-2.5 rounded-xl text-xs font-bold cursor-pointer" title="Cerrar detalle">
-          <i class="bi bi-x-lg"></i>
-        </button>
-      </div>
-    </div>
-  `;
 }
 
 // =========================================================================
@@ -1723,8 +1807,8 @@ function cerrarModalEditarPedido() {
   setModalVisible('editOrderModal', false);
 }
 
-function guardarEdicionPedido() {
-  if (!state.pedidoPendienteEditarId) return;
+async function guardarEdicionPedido() {
+  if (!state.pedidoPendienteEditarId || state.guardandoEdicion) return;
   const pedido = state.pedidos.find((p) => p.id === state.pedidoPendienteEditarId);
   if (!pedido || pedido.estado === 'Cancelado') return;
 
@@ -1757,9 +1841,17 @@ function guardarEdicionPedido() {
     }
   }
 
-  SABORES.forEach((sabor) => {
-    state.inventario[sabor] = state.inventario[sabor] + nonNegInt(pedido[sabor]) - nuevasCant[sabor];
-  });
+  const consumo = Object.fromEntries(
+    SABORES.map((sabor) => [sabor, nuevasCant[sabor] - nonNegInt(pedido[sabor])])
+  );
+  if (SABORES.some((sabor) => consumo[sabor] > 0)) {
+    state.guardandoEdicion = true;
+    const reservado = await reservarInventario(consumo);
+    state.guardandoEdicion = false;
+    if (!reservado) return;
+  } else {
+    ajustarInventario(Object.fromEntries(SABORES.map((sabor) => [sabor, -consumo[sabor]])));
+  }
 
   const cfgDesc = state.editDescuentoActivoKey ? (TIPOS_DESCUENTO[state.editDescuentoActivoKey] || null) : null;
   const precioUnitario = obtenerPrecioUnitarioEdicion();
@@ -1795,7 +1887,6 @@ function guardarEdicionPedido() {
 
 function alternarResumenFilaPedido(id) {
   state.pedidoSeleccionadoId = state.pedidoSeleccionadoId === id ? null : id;
-  renderizarDetallePedidoSeleccionado();
   renderizarTablaSheets();
 }
 
@@ -1806,7 +1897,7 @@ function construirFilaResumenInline(p) {
 
   return `
     <tr class="bg-[#051404]/95 border-b border-[#c88719]/40">
-      <td colspan="10" class="px-4 py-3 whitespace-normal">
+      <td colspan="11" class="px-4 py-3 whitespace-normal">
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div class="space-y-1 text-xs">
             <div class="flex flex-wrap items-center gap-2">
@@ -1814,13 +1905,21 @@ function construirFilaResumenInline(p) {
               <span class="text-white font-bold">${escapeHtml(p.cliente)}</span>
               <span class="px-2 py-0.5 rounded bg-[#10320b] text-emerald-300 font-bold">${escapeHtml(etiquetaDesc)} • ${formatMoney(precioUnit)} c/u</span>
               <span class="text-[#d6dec8]">Domicilio: <strong>${formatMoney(p.domicilioValor)}</strong></span>
+              <span class="text-[#d6dec8]">📅 ${escapeHtml(p.fecha)} • 🕒 ${formatHora(p.creadoEn)} • ${escapeHtml(p.medioPago)}</span>
             </div>
-            <div class="text-[#d6dec8]/85">📍 ${escapeHtml(p.direccion)} • 📞 ${escapeHtml(p.telefono)} • 📌 ${escapeHtml(p.obs || p.motivoCancelacion || 'Sin observación')}</div>
+            <div class="text-[#d6dec8]/85">📍 ${escapeHtml(p.direccion)} • 📞 ${escapeHtml(p.telefono)} • 📌 ${escapeHtml(p.obs || 'Sin observación')}</div>
+            ${p.motivoCancelacion ? `<div class="text-red-300 font-bold">🚫 Motivo cancelación: ${escapeHtml(p.motivoCancelacion)}</div>` : ''}
           </div>
           <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button type="button" data-action="print-ticket" data-order-id="${escapeHtml(p.id)}" class="candelaria-btn-secondary px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer">
+              🖨️ Imprimir Ticket
+            </button>
             ${p.estado !== 'Cancelado' ? `
               <button type="button" data-action="open-edit-order" data-order-id="${escapeHtml(p.id)}" class="candelaria-btn-primary px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer">
                 ✏️ Editar Pedido
+              </button>
+              <button type="button" data-action="open-cancel-order" data-order-id="${escapeHtml(p.id)}" class="bg-red-600 hover:bg-red-500 text-white px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer">
+                Cancelar Pedido
               </button>
             ` : ''}
             <button type="button" data-action="toggle-order-summary" data-order-id="${escapeHtml(p.id)}" class="bg-[#10320b] hover:bg-[#1a4712] text-[#f2f5e9] px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">
@@ -1875,9 +1974,7 @@ function confirmarCancelacionPedido() {
     Object.assign(pedido, cambios);
     state.pedidosExpandidosDomi = state.pedidosExpandidosDomi.filter((item) => item !== pedido.id);
 
-    SABORES.forEach((sabor) => {
-      state.inventario[sabor] += nonNegInt(pedido[sabor]);
-    });
+    ajustarInventario(Object.fromEntries(SABORES.map((sabor) => [sabor, nonNegInt(pedido[sabor])])));
 
     guardarHistorialLocal();
     actualizarPedidoFirebase(pedido.id, cambios);
@@ -1904,7 +2001,8 @@ function renderizarCocina() {
   const enCola = state.pedidos.filter((p) => p.estado === 'Pendiente' && !p.listoEnCocina);
   const listos = state.pedidos.filter((p) => p.estado === 'Pendiente' && p.listoEnCocina);
   const enReparto = state.pedidos.filter((p) => esPedidoEnRutaOAsignado(p));
-  const entregados = state.pedidos.filter((p) => p.estado === 'Entregado');
+  const hoyISO = obtenerFechaHoyISO();
+  const entregados = state.pedidos.filter((p) => p.estado === 'Entregado' && p.fechaISO === hoyISO);
 
   dom.countCola.textContent = enCola.length;
   dom.countListos.textContent = listos.length;
@@ -2015,12 +2113,11 @@ function renderizarTablaSheets() {
       return peso(a) - peso(b);
     });
 
-  renderizarDetallePedidoSeleccionado();
 
   if (pedidosVisibles.length === 0) {
     dom.sheetsTableBody.innerHTML = `
       <tr>
-        <td colspan="10" class="py-8 text-center text-[#b8c4ab] font-semibold">
+        <td colspan="11" class="py-8 text-center text-[#b8c4ab] font-semibold">
           No hay registros que coincidan con el filtro o la búsqueda.
         </td>
       </tr>
@@ -2035,9 +2132,10 @@ function renderizarTablaSheets() {
 
     const filaBase = `
       <tr data-select-order-id="${p.id}" class="cursor-pointer hover:bg-[#1c3b13]/65 transition ${esSeleccionado ? 'order-row--selected' : ''} ${esEnReparto ? 'bg-[#e5c100]/10' : ''} ${p.estado === 'Cancelado' ? 'opacity-70' : ''}">
-        <td class="py-2.5 px-3 font-black text-[#e5c100]">${escapeHtml(p.id)}</td>
+        <td class="py-2.5 px-3 font-black text-[#e5c100]">${esPedidoDemorado(p) ? '<span class="bg-red-600 text-white text-[10px] font-black px-1.5 py-0.5 rounded mr-1.5">+40</span>' : ''}${escapeHtml(p.id)}</td>
         <td class="py-2.5 px-3 font-bold text-white">${escapeHtml(p.cliente)}</td>
         <td class="py-2.5 px-3"><span class="status-badge ${estadoClase}">${escapeHtml(p.estado)}</span></td>
+        <td class="py-2.5 px-3"><span class="status-badge ${p.estadoCompra === 'Pagado' ? 'buy-badge--pagado' : 'buy-badge--debe'}">${escapeHtml(p.estadoCompra)}</span></td>
         <td class="py-2.5 px-3 font-bold text-[#fde047]">${escapeHtml(p.domi || '-')}</td>
         <td class="py-2.5 px-3 text-center font-bold">${p.cerdo}</td>
         <td class="py-2.5 px-3 text-center font-bold">${p.pollo}</td>
@@ -2054,7 +2152,9 @@ function renderizarTablaSheets() {
 // =========================================================================
 // VISTA 3: COSTOS OPERATIVOS Y GASTOS OPERACIONALES
 // =========================================================================
-function registrarCostoOperativo() {
+async function registrarCostoOperativo() {
+  if (state.guardandoCosto) return;
+  revisarCambioDeDia();
   const fechaISO = dom.costFecha.value || obtenerFechaHoyISO();
   const categoria = dom.costCategoria.value;
   const item = dom.costItem.value.trim();
@@ -2066,8 +2166,12 @@ function registrarCostoOperativo() {
     return;
   }
 
+  state.guardandoCosto = true;
+  const { numero, sufijo } = await reservarConsecutivo('secuenciaCosto', state.costos.map((c) => c.id));
+  state.guardandoCosto = false;
+
   const nuevoCosto = {
-    id: `CST-${String(state.secuenciaCosto++).padStart(3, '0')}`,
+    id: `CST-${String(numero).padStart(3, '0')}${sufijo}`,
     fechaISO,
     fecha: obtenerFechaFormateada(fechaISO),
     categoria,
@@ -2765,7 +2869,11 @@ function exportarReporteExcel() {
       ? 'Todo el historial'
       : obtenerFechaFormateada(obtenerFechaHoyISO()));
 
-  const filasPedidos = lista.map((p) => ({
+  const filasPedidos = lista.map((p) => {
+    const claveDesc = inferirDescuentoKeyDesdePedido(p);
+    const precioUnitario = obtenerPrecioPastelPedido(p);
+    const descuentoUnidad = PRECIO_PASTEL_NORMAL - precioUnitario;
+    return {
     'FECHA DE PEDIDO': p.fecha,
     ID: p.id,
     CLIENTE: p.cliente,
@@ -2775,16 +2883,22 @@ function exportarReporteExcel() {
     POLLO: p.pollo,
     MIXTO: p.mixto,
     'TOTAL PASTELES': p.totalPasteles,
-    'PRECIO UNITARIO': obtenerPrecioPastelPedido(p),
+    'PRECIO NORMAL': PRECIO_PASTEL_NORMAL,
+    'TIPO DE DESCUENTO': claveDesc ? TIPOS_DESCUENTO[claveDesc].label : 'Sin descuento',
+    'DESCUENTO POR UNIDAD': descuentoUnidad,
+    'DESCUENTO TOTAL': descuentoUnidad * p.totalPasteles,
+    'PRECIO UNITARIO': precioUnitario,
+    'SUBTOTAL PASTELES': precioUnitario * p.totalPasteles,
     DIRECCION: p.direccion,
     TELEFONO: p.telefono,
-    'VALOR TOTAL': p.valor,
     'VALOR DOMICILIO': p.domicilioValor || 0,
+    'VALOR TOTAL': p.valor,
     'MEDIO DE PAGO': p.medioPago,
     'ESTADO COMPRA': p.estadoCompra,
     OBSERVACION: p.obs || '-',
     'MOTIVO CANCELACION': p.motivoCancelacion || '-'
-  }));
+    };
+  });
 
   const filasCostos = costos.map((c) => ({
     'FECHA DE PEDIDO / JORNADA': c.fecha,
@@ -2839,6 +2953,71 @@ function exportarReporteExcel() {
   mostrarToast('📥 Archivo Excel (.xlsx) descargado con fecha de pedido en todas las hojas.', 'success');
 }
 
+// =========================================================================
+// ALERTA DE PEDIDOS DEMORADOS
+// =========================================================================
+function formatHora(ms) {
+  if (!ms) return '--:--';
+  const f = new Date(ms);
+  return `${String(f.getHours()).padStart(2, '0')}:${String(f.getMinutes()).padStart(2, '0')}`;
+}
+
+function minutosTranscurridos(pedido) {
+  return Math.floor((Date.now() - pedido.creadoEn) / 60000);
+}
+
+// Solo pedidos de hoy, ingresados hoy, que no se han entregado ni cancelado.
+function esPedidoDemorado(pedido) {
+  if (!pedido.creadoEn || pedido.estado === 'Entregado' || pedido.estado === 'Cancelado') return false;
+  const hoy = obtenerFechaHoyISO();
+  const d = new Date(pedido.creadoEn);
+  const creado = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return pedido.fechaISO === hoy && creado === hoy && minutosTranscurridos(pedido) >= MINUTOS_ALERTA;
+}
+
+function renderizarListaAlertas(demorados) {
+  if (!dom.alertList) return;
+  dom.alertList.innerHTML = demorados.length
+    ? demorados.map((p) => `
+      <div class="candelaria-surface rounded-xl p-3 text-sm">
+        <div class="flex justify-between gap-2 font-black">
+          <span class="text-[#e5c100]">#${escapeHtml(p.id)}</span>
+          <span class="text-red-400">${minutosTranscurridos(p)} min</span>
+        </div>
+        <div class="font-bold text-white">${escapeHtml(p.cliente)}</div>
+        <div class="text-xs text-[#c4d0b8]">🕒 ${formatHora(p.creadoEn)} • ${escapeHtml(p.estado)}${p.domi ? ` • ${escapeHtml(p.domi)}` : ''} • 📍 ${escapeHtml(p.direccion)}</div>
+      </div>`).join('')
+    : '<p class="text-sm text-[#c4d0b8] text-center">No hay pedidos demorados.</p>';
+}
+
+function sonarAlerta() {
+  if (!state.audioHabilitado) return;
+  const audio = new Audio(RUTA_ALERTA);
+  const promesa = audio.play();
+  if (promesa && promesa.catch) promesa.catch((err) => console.warn('No se pudo reproducir la alerta:', err));
+}
+
+function revisarAlertas() {
+  const demorados = state.pedidos.filter(esPedidoDemorado).sort((a, b) => a.creadoEn - b.creadoEn);
+  const visible = Boolean(state.usuarioActivo) && demorados.length > 0;
+  if (dom.btnAlerta) dom.btnAlerta.classList.toggle('hidden', !visible);
+  if (dom.alertCount) dom.alertCount.textContent = demorados.length;
+  renderizarListaAlertas(demorados);
+
+  // Suena una sola vez por cada pedido que pasa los 40 minutos.
+  if (state.usuarioActivo) {
+    const nuevos = demorados.filter((p) => !state.pedidosAlertados.has(p.id));
+    nuevos.forEach((p) => state.pedidosAlertados.add(p.id));
+    if (nuevos.length) sonarAlerta();
+  }
+
+  const clave = demorados.map((p) => p.id).join('|');
+  if (clave !== state.claveAlertas) {
+    state.claveAlertas = clave;
+    renderizarTablaSheets();
+  }
+}
+
 function actualizarTodasLasVistas() {
   actualizarIndicadorEquilibrio();
   renderizarCocina();
@@ -2846,6 +3025,7 @@ function actualizarTodasLasVistas() {
   renderizarCostos();
   renderizarBalance();
   renderizarDomiciliario();
+  revisarAlertas();
 }
 
 // =========================================================================
@@ -2998,7 +3178,6 @@ function registrarEventos() {
         case 'save-inventory': solicitarConfirmacionJornada(); break;
         case 'cancel-update-jornada': cancelarConfirmacionJornada(); break;
         case 'confirm-update-jornada': aplicarActualizacionJornada(); break;
-        case 'deselect-order': state.pedidoSeleccionadoId = null; renderizarTablaSheets(); break;
         case 'open-edit-order': abrirModalEditarPedido(orderId); break;
         case 'close-edit-order-modal': cerrarModalEditarPedido(); break;
         case 'open-cancel-order': abrirModalCancelarPedido(orderId); break;
@@ -3009,8 +3188,9 @@ function registrarEventos() {
         case 'dismiss-sold-out': cerrarAvisoVentaTotal(); break;
         case 'reopen-sold-out': reabrirAvisoVentaTotal(); break;
         case 'restart-production': reiniciarNuevaProduccion(); break;
-        case 'simulate-sheets': simularRegistroDesdeSheets(); break;
         case 'export-excel': exportarReporteExcel(); break;
+        case 'open-alerts': setModalVisible('alertModal', true); break;
+        case 'close-alerts': setModalVisible('alertModal', false); break;
         case 'repeat-voice': repetirVozActual(); break;
         case 'print-ticket': imprimirTicketPedido(orderId); break;
         case 'mark-ready': marcarPedidoListo(orderId); break;
@@ -3041,6 +3221,10 @@ function registrarEventos() {
 
   document.addEventListener('keydown', (e) => {
     if (e.code === 'Escape') {
+      if (!document.getElementById('alertModal').classList.contains('hidden')) {
+        setModalVisible('alertModal', false);
+        return;
+      }
       if (!document.getElementById('editOrderModal').classList.contains('hidden')) {
         cerrarModalEditarPedido();
         return;
@@ -3079,7 +3263,8 @@ function registrarEventos() {
       'editOrderModal',
       'soldOutModal',
       'confirmDriverModal',
-      'confirmReturnQueueModal'
+      'confirmReturnQueueModal',
+      'alertModal'
     ].every((id) => document.getElementById(id).classList.contains('hidden'));
 
     if (esVistaCocinaActiva() && modalesCerrados && state.pedidoEnPantallaId && !['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) {
@@ -3093,14 +3278,16 @@ window.addEventListener('DOMContentLoaded', () => {
   cacheDomElements();
   cargarHistorialLocal();
   aplicarEstadoSidebar();
-  actualizarVisibilidadSimularPedido();
   actualizarRelojBarraSuperior();
   setInterval(actualizarRelojBarraSuperior, 1000);
+  setInterval(revisarCambioDeDia, 30000);
+  setInterval(revisarAlertas, 30000);
   if ('speechSynthesis' in window) {
     cargarVoces();
     window.speechSynthesis.onvoiceschanged = cargarVoces;
   }
   establecerFechaHoyPorDefecto();
+  state.fechaHoyAplicada = obtenerFechaHoyISO();
   sincronizarControlesFiltroJornada();
   precargarFormularioJornada();
   registrarEventos();
