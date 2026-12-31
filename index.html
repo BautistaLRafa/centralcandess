@@ -566,7 +566,13 @@
 
                 <div class="candelaria-surface p-4 rounded-2xl">
                   <label for="initMensajeTicket" class="text-xs font-extrabold uppercase tracking-wider text-[#e5c100] block mb-2">Mensaje final del ticket</label>
-                  <input type="text" id="initMensajeTicket" maxlength="120" placeholder="¡Gracias por preferirnos!" class="candelaria-input w-full rounded-xl px-3.5 py-2.5 text-sm font-bold focus:outline-none" />
+                  <textarea id="initMensajeTicket" rows="4" maxlength="400" placeholder="¡Gracias por preferirnos!" class="candelaria-input w-full rounded-xl px-3.5 py-2.5 text-sm font-bold focus:outline-none"></textarea>
+                  <label for="initMensajeAlineacion" class="text-xs font-bold text-[#c4d0b8] block mt-2 mb-1">Alineación del mensaje</label>
+                  <select id="initMensajeAlineacion" class="candelaria-input w-full rounded-xl px-3.5 py-2.5 text-sm font-bold focus:outline-none">
+                    <option value="left">Izquierda</option>
+                    <option value="center" selected>Centrado</option>
+                    <option value="right">Derecha</option>
+                  </select>
                 </div>
 
                 <div class="candelaria-surface p-4 rounded-2xl space-y-3">
