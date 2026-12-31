@@ -565,6 +565,12 @@
                 </div>
 
                 <div class="candelaria-surface p-4 rounded-2xl">
+                  <label for="initHoraReparto" class="text-xs font-extrabold uppercase tracking-wider text-[#e5c100] block mb-2">Hora de inicio de reparto</label>
+                  <input type="time" id="initHoraReparto" class="candelaria-input w-full rounded-xl px-3.5 py-2.5 text-sm font-bold focus:outline-none" />
+                  <span class="text-[11px] text-[#9cb08c] block mt-1">La alerta de 40 min no cuenta antes de esta hora. Déjala vacía para contar desde que se ingresa el pedido.</span>
+                </div>
+
+                <div class="candelaria-surface p-4 rounded-2xl">
                   <label for="initMensajeTicket" class="text-xs font-extrabold uppercase tracking-wider text-[#e5c100] block mb-2">Mensaje final del ticket</label>
                   <textarea id="initMensajeTicket" rows="4" maxlength="400" placeholder="¡Gracias por preferirnos!" class="candelaria-input w-full rounded-xl px-3.5 py-2.5 text-sm font-bold focus:outline-none"></textarea>
                   <label for="initMensajeAlineacion" class="text-xs font-bold text-[#c4d0b8] block mt-2 mb-1">Alineación del mensaje</label>
@@ -641,7 +647,15 @@
               </div>
             </div>
 
-            <div id="kitchenStage" class="kitchen-stage kitchen-stage--idle rounded-3xl p-6 sm:p-10 min-h-[380px] flex flex-col items-center justify-center text-center shadow-2xl"></div>
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+              <div class="lg:col-span-2">
+                <div id="kitchenStage" class="kitchen-stage kitchen-stage--idle rounded-3xl p-6 sm:p-10 min-h-[380px] flex flex-col items-center justify-center text-center shadow-2xl"></div>
+              </div>
+              <aside class="candelaria-card rounded-3xl p-4 shadow-xl">
+                <h3 class="text-sm font-black uppercase tracking-wide text-[#e5c100] mb-3">Pedidos en cola de hoy</h3>
+                <div id="kitchenQueueList" class="space-y-2 max-h-[60vh] overflow-y-auto"></div>
+              </aside>
+            </div>
           </section>
 
           <!-- VISTA 2: PEDIDOS + TABLA COMPACTA CON ESTADO DESPUÉS DE CLIENTE -->
