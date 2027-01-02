@@ -121,6 +121,18 @@
     </div>
   </div>
 
+  <!-- MODAL DE CONFIRMACIÓN DEL PEDIDO -->
+  <div id="orderConfirmModal" class="no-print hidden fixed inset-0 bg-[#050d03]/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="candelaria-card rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-3">
+      <h3 class="text-xl font-extrabold text-[#a7e068] text-center">✅ Pedido registrado</h3>
+      <textarea id="orderConfirmText" rows="16" aria-label="Mensaje de confirmación" class="candelaria-input w-full rounded-xl p-3 text-sm focus:outline-none"></textarea>
+      <div class="grid grid-cols-2 gap-3">
+        <button type="button" data-action="close-order-confirm" class="candelaria-btn-secondary font-bold py-3 rounded-xl text-sm cursor-pointer">Continuar</button>
+        <button type="button" data-action="copy-order-confirm" class="candelaria-btn-primary font-black py-3 rounded-xl text-sm cursor-pointer">Copiar mensaje</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL DE PEDIDOS DEMORADOS -->
   <div id="alertModal" class="no-print hidden fixed inset-0 bg-[#050d03]/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
     <div class="candelaria-card rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
@@ -846,20 +858,20 @@
               </div>
 
               <div class="overflow-x-auto rounded-2xl border border-[#2b4d16]/80">
-                <table class="w-full text-left border-collapse text-xs whitespace-nowrap">
+                <table class="w-full text-left border-collapse text-xs text-[11px] sm:text-xs">
                   <thead>
                     <tr class="bg-[#071105] text-[#e6edd9] border-b border-[#2b4d16] font-extrabold uppercase">
-                      <th class="py-3 px-3">ID</th>
-                      <th class="py-3 px-3">CLIENTE</th>
-                      <th class="py-3 px-3">ESTADO</th>
-                      <th class="py-3 px-3">PAGO</th>
-                      <th class="py-3 px-3">DOMICILIARIO</th>
-                      <th class="py-3 px-3 text-center">CERDO</th>
-                      <th class="py-3 px-3 text-center">POLLO</th>
-                      <th class="py-3 px-3 text-center">MIXTO</th>
-                      <th class="py-3 px-3 text-center">TOTAL</th>
-                      <th class="py-3 px-3">DIRECCIÓN</th>
-                      <th class="py-3 px-3">VALOR</th>
+                      <th class="py-2 px-1.5">ID</th>
+                      <th class="py-2 px-1.5">CLIENTE</th>
+                      <th class="py-2 px-1.5">ESTADO</th>
+                      <th class="py-2 px-1.5">PAGO</th>
+                      <th class="py-2 px-1.5">DOMICILIARIO</th>
+                      <th class="py-2 px-1.5 text-center">CERDO</th>
+                      <th class="py-2 px-1.5 text-center">POLLO</th>
+                      <th class="py-2 px-1.5 text-center">MIXTO</th>
+                      <th class="py-2 px-1.5 text-center">TOTAL</th>
+                      <th class="py-2 px-1.5">DIRECCIÓN</th>
+                      <th class="py-2 px-1.5">VALOR</th>
                     </tr>
                   </thead>
                   <tbody id="sheetsTableBody" class="divide-y divide-[#1f3b10]/80 bg-[#0c1a08]/65"></tbody>
