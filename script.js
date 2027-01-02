@@ -69,6 +69,7 @@ const state = {
   clienteElegidoId: null,
   clienteEditandoId: null,
   guardandoCliente: false,
+  ultimoPedidoConfirmado: null,
   basesDomiciliarios: { Mateo: 50000, Rafael: 50000 },
   jornadaIniciada: false,
   avisoVentaTotalMostrado: false,
@@ -498,25 +499,50 @@ function construirMensajeConfirmacion(p) {
   ].join('\n');
 }
 
-function mostrarConfirmacionPedido(pedido) {
-  const campo = document.getElementById('orderConfirmText');
-  if (!campo) return;
-  campo.value = construirMensajeConfirmacion(pedido);
-  setModalVisible('orderConfirmModal', true);
+async function copiarTexto(texto) {
+  try {
+    await navigator.clipboard.writeText(texto);
+    return true;
+  } catch (err) {
+    const campo = document.createElement('textarea');
+    campo.value = texto;
+    document.body.appendChild(campo);
+    campo.select();
+    const copiado = document.execCommand('copy');
+    campo.remove();
+    return copiado;
+  }
 }
 
-async function copiarConfirmacionPedido() {
-  const campo = document.getElementById('orderConfirmText');
-  try {
-    await navigator.clipboard.writeText(campo.value);
-  } catch (err) {
-    campo.select();
-    if (!document.execCommand('copy')) {
-      mostrarToast('⚠️ No se pudo copiar. Selecciona el texto y cópialo manualmente.', 'warning');
+// Copia el pedido que está en el formulario; si está vacío, el último confirmado.
+async function copiarPedidoWhatsApp() {
+  const { pollo, cerdo, mixto, domicilio } = leerCantidadesFormulario();
+  const unidades = pollo + cerdo + mixto;
+  let pedido = state.ultimoPedidoConfirmado;
+  if (unidades > 0) {
+    pedido = {
+      cliente: dom.cliNombre.value.trim(),
+      direccion: dom.cliDir.value.replace(/\s+/g, ' ').trim(),
+      telefono: dom.cliTel.value.trim(),
+      medioPago: dom.cliPago.value,
+      pollo, cerdo, mixto,
+      domicilioValor: domicilio,
+      valor: unidades * obtenerPrecioUnitarioActualFormulario() + domicilio
+    };
+    if (!pedido.cliente || !pedido.direccion || !pedido.telefono) {
+      mostrarToast('⚠️ Completa nombre, teléfono y dirección antes de copiar.', 'warning');
       return;
     }
   }
-  mostrarToast('📋 Mensaje copiado. Pégalo en WhatsApp.', 'success');
+  if (!pedido) {
+    mostrarToast('⚠️ No hay ningún pedido para copiar.', 'warning');
+    return;
+  }
+  if (await copiarTexto(construirMensajeConfirmacion(pedido))) {
+    mostrarToast(`📋 Mensaje de ${pedido.cliente} copiado. Pégalo en WhatsApp.`, 'success');
+  } else {
+    mostrarToast('⚠️ No se pudo copiar el mensaje.', 'warning');
+  }
 }
 
 function guardarPedidoFirebase(pedido) {
@@ -1497,7 +1523,7 @@ function verificarVentaTotal(esperarAnuncioPedido = false) {
     dom.btnSubmitOrder.classList.toggle('cursor-not-allowed', agotado);
     dom.btnSubmitOrder.innerHTML = agotado
       ? '<i class="bi bi-slash-circle mr-1"></i> Inventario Agotado — No se pueden crear más pedidos'
-      : '<i class="bi bi-check-circle-fill mr-1"></i> Guardar Pedido y Enviar a Cocina';
+      : '<i class="bi bi-check-circle-fill mr-1"></i> Confirmar Pedido';
   }
 
   if (!agotado) {
@@ -1728,6 +1754,29 @@ function recalcularTotalForm() {
   if (dom.formTotalDisplay) {
     dom.formTotalDisplay.textContent = formatMoney(total);
   }
+  pintarResumenPedido();
+}
+
+function pintarResumenPedido() {
+  const caja = document.getElementById('orderSummaryLines');
+  if (!caja) return;
+  const cantidades = leerCantidadesFormulario();
+  const descuento = obtenerConfigDescuentoActivo();
+  const unidades = cantidades.pollo + cantidades.cerdo + cantidades.mixto;
+  const linea = (texto, valor) => `<div class="order-line"><span>${texto}</span><strong>${valor}</strong></div>`;
+  const filas = SABORES.filter((sabor) => cantidades[sabor] > 0)
+    .map((sabor) => linea(`${cantidades[sabor]} ${sabor.toUpperCase()}`, formatMoney(cantidades[sabor] * PRECIO_PASTEL_NORMAL)));
+  if (cantidades.domicilio > 0) filas.push(linea('DOMICILIO', `+${formatMoney(cantidades.domicilio)}`));
+  if (descuento && unidades > 0) filas.push(linea(`DESCUENTO (${descuento.label.toUpperCase()})`, `-${formatMoney(descuento.monto * unidades)}`));
+  caja.innerHTML = filas.join('') || '<p class="text-sm text-[#c4d0b8]">Agrega pasteles para ver el resumen.</p>';
+}
+
+// Botones de Medio de Pago y Estado Compra (reflejan el valor del campo oculto).
+function sincronizarSegmentos() {
+  document.querySelectorAll('[data-seg-target]').forEach((btn) => {
+    const activo = document.getElementById(btn.dataset.segTarget).value === btn.dataset.segValue;
+    btn.setAttribute('aria-pressed', activo ? 'true' : 'false');
+  });
 }
 
 async function validarYCrearPedido(datos) {
@@ -1810,7 +1859,7 @@ async function validarYCrearPedido(datos) {
   }
   guardarHistorialLocal();
   guardarPedidoFirebase(nuevoPedido);
-  mostrarConfirmacionPedido(nuevoPedido);
+  state.ultimoPedidoConfirmado = nuevoPedido;
   actualizarTodasLasVistas();
 
   if (quedaAgotadoConEstePedido && !state.avisoVentaTotalMostrado) {
@@ -1844,7 +1893,7 @@ async function registrarPedidoManual() {
   const fechaISO = dom.cliFechaPedido.value || obtenerFechaHoyISO();
   const cliente = dom.cliNombre.value.trim();
   const telefono = dom.cliTel.value.trim();
-  const direccion = dom.cliDir.value.trim();
+  const direccion = dom.cliDir.value.replace(/\s+/g, ' ').trim();
   const medioPago = dom.cliPago.value;
   const estadoCompra = dom.cliEstadoCompra.value;
   const obs = dom.cliObs.value.trim();
@@ -3269,6 +3318,14 @@ function registrarEventos() {
   [dom.cliNombre, dom.cliTel].forEach((campo) => campo.addEventListener('input', () => sugerirClientes(campo.value)));
   ['clientSearch', 'clientOnlyDebt'].forEach((id) => document.getElementById(id).addEventListener('input', renderizarClientes));
 
+  dom.orderForm.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-seg-target]');
+    if (!btn) return;
+    document.getElementById(btn.dataset.segTarget).value = btn.dataset.segValue;
+    sincronizarSegmentos();
+  });
+  dom.orderForm.addEventListener('reset', () => setTimeout(() => { sincronizarSegmentos(); pintarResumenPedido(); }));
+
   dom.orderForm.addEventListener('submit', (e) => {
     e.preventDefault();
     registrarPedidoManual();
@@ -3414,8 +3471,7 @@ function registrarEventos() {
           state.pedidoCocinaElegidoId = actionBtn.dataset.orderId;
           renderizarCocina();
           break;
-        case 'copy-order-confirm': copiarConfirmacionPedido(); break;
-        case 'close-order-confirm': setModalVisible('orderConfirmModal', false); break;
+        case 'copy-whatsapp': copiarPedidoWhatsApp(); break;
         case 'open-alerts': setModalVisible('alertModal', true); break;
         case 'close-alerts': setModalVisible('alertModal', false); break;
         case 'repeat-voice': repetirVozActual(); break;
@@ -3492,7 +3548,6 @@ function registrarEventos() {
       'confirmDriverModal',
       'confirmReturnQueueModal',
       'alertModal',
-      'orderConfirmModal',
       'clientFormModal'
     ].every((id) => document.getElementById(id).classList.contains('hidden'));
 
