@@ -659,3 +659,27 @@ main > div:has(> #view-pedidos:not(.hidden)) { max-width: 92rem; }
 @media (min-width: 768px) {
   .order-column .order-product.candelaria-surface { flex: 1 0 5.25rem; height: auto; }
 }
+
+/* Iluminado del resumen más suave */
+.order-summary { box-shadow: 0 0 14px rgba(229, 193, 0, 0.16), inset 0 0 18px rgba(229, 193, 0, 0.08); gap: 0.45rem; padding: 1rem; }
+.order-summary .order-lines { min-height: 7.75rem; gap: 0.2rem; padding: 0.45rem 0; }
+
+/* Pantallas anchas: más espacio para los datos y productos más compactos */
+@media (min-width: 1451px) {
+  .order-columns { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+}
+@media (min-width: 768px) {
+  .order-column .order-product.candelaria-surface { flex-basis: 5rem; }
+}
+
+/* Dibujos anclados abajo; en Mixto un poco más pequeños para separarse del nombre */
+.order-product--pollo .art-gallina { top: auto; bottom: -81px; }
+.order-product--cerdo .art-cerdo { top: auto; bottom: -81px; }
+.order-product--mixto .art-gallina { width: 140px; left: -40px; top: auto; bottom: -68px; }
+.order-product--mixto .art-cerdo { width: 180px; left: -116px; top: auto; bottom: -74px; }
+
+/* Panel de sugerencias de clientes */
+#clientSuggestions { background: #1b3512; }
+#clientSuggestions button { background: #24441a; border: 1px solid #3d6a25; transition: background-color 0.15s ease, border-color 0.15s ease; }
+#clientSuggestions button:hover,
+#clientSuggestions button:focus-visible { background: #3a6322; border-color: var(--candelaria-gold); outline: none; }
