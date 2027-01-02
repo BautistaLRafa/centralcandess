@@ -602,3 +602,39 @@
 @media (min-width: 1180px) {
   .order-layout { grid-template-columns: minmax(0, 1fr) 21rem; }
 }
+
+/* Panel flotante de clientes */
+.order-card { position: relative; z-index: 5; }
+.order-suggestions { position: absolute; top: calc(100% + 0.3rem); left: 0; right: 0; z-index: 30; max-height: 15rem; overflow-y: auto; display: flex; flex-direction: column; gap: 0.3rem; padding: 0.4rem; border: 1px solid var(--candelaria-gold); border-radius: 0.75rem; background: #0b1807; box-shadow: 0 18px 35px rgba(0, 0, 0, 0.7); }
+.order-suggestions.hidden { display: none; }
+
+/* Chips de descuento: fondo del mismo tono y borde resaltado al seleccionar */
+.order-summary #btnDescClienteFiel { --chip: #c084fc; }
+.order-summary #btnDescFamiliar { --chip: #60a5fa; }
+.order-summary #btnDescEspecial { --chip: #fb923c; }
+.order-summary #btnDescPromo { --chip: #fbbf24; }
+.order-summary [data-discount-key] { background: color-mix(in srgb, var(--chip) 16%, #0b1807) !important; border: 2px solid color-mix(in srgb, var(--chip) 35%, transparent) !important; box-shadow: none !important; }
+.order-summary [data-discount-key][aria-pressed="true"] { background: color-mix(in srgb, var(--chip) 28%, #0b1807) !important; border-color: var(--chip) !important; box-shadow: 0 0 12px color-mix(in srgb, var(--chip) 55%, transparent) !important; }
+
+/* Medio de pago y estado de compra en dos subcolumnas */
+.order-payment { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.6rem; }
+.order-payment .order-seg { display: flex; }
+.order-payment .order-seg button { flex: 1 1 auto; min-width: 0; padding: 0.5rem 0.25rem; font-size: 0.72rem; white-space: nowrap; }
+
+/* Total y botones fijos abajo del resumen */
+.order-lines { min-height: 10.5rem; }
+.order-summary #formTotalBox { margin-top: auto; }
+
+/* Contenedores de productos */
+.order-column .order-product.candelaria-surface { background: rgba(38, 66, 27, 0.4); border: 1px solid #35531f; border-radius: 0.7rem; padding: 1.1rem 1.15rem; }
+.order-product > div:first-child > span:first-child { font-size: 1.15rem; margin-bottom: 0.2rem; }
+
+/* Productos con ilustración. Medidas de cada imagen tomadas del diseño. */
+.order-column .order-product.candelaria-surface { position: relative; overflow: hidden; height: 5.6rem; padding: 0 0.75rem 0 7.75rem; background: #0a1606; border: 1px solid #22401a; border-radius: 1rem; }
+.order-art { position: absolute; left: 0; top: 0; bottom: 0; width: 7.5rem; pointer-events: none; }
+.order-art img { position: absolute; max-width: none; transform: scaleX(-1); }
+.order-product--pollo .art-gallina { width: 164px; left: -62px; top: 3px; }
+.order-product--cerdo .art-cerdo { width: 210px; left: -112px; top: -43px; }
+.order-product--mixto .art-gallina { width: 164px; left: -34px; top: 1px; }
+.order-product--mixto .art-cerdo { width: 210px; left: -123px; top: -38px; }
+.order-name { display: block; font-family: 'Jockey One', 'Inter', sans-serif; font-size: 1.6rem; line-height: 1.1; text-transform: uppercase; color: #ffffff; }
