@@ -545,7 +545,32 @@ async function copiarPedidoWhatsApp() {
   }
 }
 
+// ---------- Registros en MAYÚSCULA SOSTENIDA ----------
+const CAMPOS_MAYUSCULA = ['cliente', 'direccion', 'obs', 'motivoCancelacion', 'nombre', 'otrasDirecciones', 'notas', 'item', 'descripcion'];
+
+function aMayusculas(registro) {
+  CAMPOS_MAYUSCULA.forEach((campo) => {
+    if (typeof registro?.[campo] === 'string') registro[campo] = registro[campo].toLocaleUpperCase('es');
+  });
+  return registro;
+}
+
+// Convierte mientras se escribe. No toca claves, búsquedas, correos ni el mensaje del ticket.
+function forzarMayusculasEnCampo(e) {
+  const campo = e.target;
+  const esTexto = campo.tagName === 'TEXTAREA' || (campo.tagName === 'INPUT' && ['text', 'tel'].includes(campo.type));
+  if (!esTexto || e.isComposing || campo.id === 'initMensajeTicket' || campo.closest('#loginForm')) return;
+  const mayus = campo.value.toLocaleUpperCase('es');
+  if (mayus === campo.value) return;
+  const { selectionStart, selectionEnd } = campo;
+  campo.value = mayus;
+  campo.setSelectionRange(selectionStart, selectionEnd);
+}
+document.addEventListener('input', forzarMayusculasEnCampo, true);
+document.addEventListener('change', forzarMayusculasEnCampo, true);
+
 function guardarPedidoFirebase(pedido) {
+  aMayusculas(pedido);
   if (!state.firebaseReady || !db || !pedido || !pedido.id) return;
   set(ref(db, `pedidos/${pedido.id}`), pedido).catch((err) => {
     console.warn('Error guardando pedido en Firebase:', err);
@@ -554,6 +579,7 @@ function guardarPedidoFirebase(pedido) {
 }
 
 function actualizarPedidoFirebase(pedidoId, cambios) {
+  aMayusculas(cambios);
   if (!state.firebaseReady || !db || !pedidoId) return;
   const actual = state.pedidos.find((p) => p.id === pedidoId);
   if (cambios.estadoCompra === 'Pagado' && !cambios.fechaPago && !actual?.fechaPago) cambios = { ...cambios, fechaPago: Date.now() };
@@ -564,6 +590,7 @@ function actualizarPedidoFirebase(pedidoId, cambios) {
 }
 
 function guardarCostoFirebase(costo) {
+  aMayusculas(costo);
   if (!state.firebaseReady || !db || !costo || !costo.id) return;
   set(ref(db, `costos/${costo.id}`), costo).catch((err) => {
     console.warn('Error guardando costo en Firebase:', err);
@@ -1636,8 +1663,10 @@ async function aplicarActualizacionJornada() {
   state.jornadaIniciada = true;
   state.avisoVentaTotalMostrado = false;
   desbloquearAudio();
-  registrarJornadaDelDia(stockAntes, { pollo, cerdo, mixto });
+  // Primero se guarda la configuración: cada escritura en Firebase vuelve a leer la jornada
+  // y, si esto fuera después, los valores nuevos se reemplazarían por los anteriores.
   guardarHistorialLocal();
+  registrarJornadaDelDia(stockAntes, { pollo, cerdo, mixto });
   precargarFormularioJornada();
 
   setModalVisible('confirmUpdateJornadaModal', false);
@@ -1761,6 +1790,11 @@ function pintarResumenPedido() {
   const caja = document.getElementById('orderSummaryLines');
   if (!caja) return;
   const cantidades = leerCantidadesFormulario();
+  // Resalta el contenedor de cada sabor que ya tiene cantidad.
+  SABORES.forEach((sabor) => {
+    const input = document.getElementById(`cant${sabor[0].toUpperCase()}${sabor.slice(1)}`);
+    input?.closest('.order-product')?.classList.toggle('has-qty', cantidades[sabor] > 0);
+  });
   const descuento = obtenerConfigDescuentoActivo();
   const unidades = cantidades.pollo + cantidades.cerdo + cantidades.mixto;
   const linea = (texto, valor) => `<div class="order-line"><span>${texto}</span><strong>${valor}</strong></div>`;
@@ -3315,8 +3349,24 @@ function registrarEventos() {
     iniciarSesionUsuario();
   });
 
-  [dom.cliNombre, dom.cliTel].forEach((campo) => campo.addEventListener('input', () => sugerirClientes(campo.value)));
-  ['clientSearch', 'clientOnlyDebt'].forEach((id) => document.getElementById(id).addEventListener('input', renderizarClientes));
+  [dom.cliNombre, dom.cliTel].forEach((campo) => campo.addEventListener('input', () => {
+    campo.parentElement.appendChild(document.getElementById('clientSuggestions'));
+    sugerirClientes(campo.value);
+  }));
+  const cerrarSugerencias = () => document.getElementById('clientSuggestions').classList.add('hidden');
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#clientSuggestions') && e.target !== dom.cliNombre && e.target !== dom.cliTel) cerrarSugerencias();
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarSugerencias(); });
+  [dom.cliDir, dom.cliObs].forEach((campo) => campo.addEventListener('focus', cerrarSugerencias));
+  document.getElementById('clientSearch').addEventListener('input', renderizarClientes);
+  document.getElementById('clientOnlyDebt').addEventListener('click', (e) => {
+    const activo = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+    e.currentTarget.setAttribute('aria-pressed', String(activo));
+    e.currentTarget.classList.toggle('candelaria-btn-primary', activo);
+    e.currentTarget.classList.toggle('candelaria-btn-secondary', !activo);
+    renderizarClientes();
+  });
 
   dom.orderForm.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-seg-target]');
@@ -3598,6 +3648,7 @@ function resumenCliente(id) {
 }
 
 function guardarCliente(cliente) {
+  aMayusculas(cliente);
   state.clientes[cliente.id] = cliente;
   guardarHistorialLocalSolo();
   if (!state.firebaseReady) return;
@@ -3655,6 +3706,7 @@ function sugerirClientes(texto) {
   const hallados = q.length < 3 ? [] : listaClientes()
     .filter((c) => normalizarTexto(`${c.nombre} ${c.telefono}`).includes(q)).slice(0, 5);
   caja.classList.toggle('hidden', !hallados.length);
+  caja.scrollTop = 0;
   caja.innerHTML = hallados.map((c) => `
     <button type="button" data-action="pick-client" data-client-id="${escapeHtml(c.id)}" class="candelaria-surface w-full text-left rounded-xl px-3 py-2 text-sm cursor-pointer">
       <strong>${escapeHtml(c.nombre)}</strong> • ${escapeHtml(c.telefono)} • ${escapeHtml(c.direccion)}
@@ -3691,7 +3743,7 @@ function renderizarClientes() {
   document.getElementById('clientsBalance').textContent = formatMoney(enMora.reduce((t, d) => t + d.r.saldo, 0));
 
   const q = normalizarTexto(document.getElementById('clientSearch').value);
-  const visibles = (document.getElementById('clientOnlyDebt').checked ? enMora : datos)
+  const visibles = (document.getElementById('clientOnlyDebt').getAttribute('aria-pressed') === 'true' ? enMora : datos)
     .filter(({ c }) => normalizarTexto(`${c.id} ${c.nombre} ${c.telefono} ${c.direccion} ${c.otrasDirecciones || ''}`).includes(q))
     .sort((a, b) => a.c.nombre.localeCompare(b.c.nombre, 'es'));
 
@@ -3702,7 +3754,7 @@ function renderizarClientes() {
       <td class="py-2 px-2">${escapeHtml(c.telefono)}</td>
       <td class="py-2 px-2 break-words">${escapeHtml(c.direccion)}</td>
       <td class="py-2 px-2 text-center">${r.validos.length}</td>
-      <td class="py-2 px-2"><span class="status-badge ${r.saldo ? 'buy-badge--debe' : 'buy-badge--pagado'}">${r.saldo ? 'Mora' : 'Al día'}</span></td>
+      <td class="py-2 px-2"><span class="status-badge ${r.saldo ? 'buy-badge--debe' : 'buy-badge--pagado'}">${r.saldo ? 'Cartera' : 'Al día'}</span></td>
       <td class="py-2 px-2 whitespace-nowrap">${r.saldo ? formatMoney(r.saldo) : '—'}</td>
     </tr>`).join('') : '<tr><td colspan="7" class="py-6 text-center">No hay clientes que coincidan.</td></tr>';
 }
@@ -3728,7 +3780,7 @@ function construirFichaCliente(c) {
         <h2 class="text-2xl font-black">${escapeHtml(c.nombre)}</h2>
         <div class="flex flex-wrap items-center gap-2 mt-1">
           <strong class="text-[#e5c100]">${escapeHtml(c.id)}</strong>
-          <span class="status-badge ${saldo ? 'buy-badge--debe' : 'buy-badge--pagado'}">${saldo ? 'En mora' : 'Al día'}</span>
+          <span class="status-badge ${saldo ? 'buy-badge--debe' : 'buy-badge--pagado'}">${saldo ? 'En cartera' : 'Al día'}</span>
           ${saldo ? `<strong class="text-red-300 text-lg">Saldo: ${formatMoney(saldo)}</strong>` : ''}
         </div>
       </div>
@@ -3746,10 +3798,10 @@ function construirFichaCliente(c) {
       ${dato('Valor total', formatMoney(suma('valor')), 'Incluye domicilios')}
       ${dato('Última compra', validos[0] ? escapeHtml(validos[0].fecha) : '—')}
     </div>
-    <div class="overflow-x-auto rounded-2xl border border-[#2b4d16]/80">
-      <table class="w-full text-left text-xs">
-        <thead><tr>${['ID PEDIDO', 'FECHA', 'POLLO', 'CERDO', 'MIXTO', 'TOTAL PASTELES', 'DOMICILIO', 'VALOR', 'ESTADO', 'PAGO', ''].map((t) => `<th class="py-2 px-2">${t}</th>`).join('')}</tr></thead>
-        <tbody>${filas || '<tr><td colspan="11" class="py-4 text-center">Sin pedidos.</td></tr>'}</tbody>
+    <div class="candelaria-card overflow-x-auto rounded-2xl p-3">
+      <table class="w-full text-left border-collapse text-xs">
+        <thead><tr class="bg-[#071105] text-[#e6edd9] border-b border-[#2b4d16] font-extrabold uppercase">${['ID PEDIDO', 'FECHA', 'POLLO', 'CERDO', 'MIXTO', 'TOTAL PASTELES', 'DOMICILIO', 'VALOR', 'ESTADO', 'PAGO', ''].map((t) => `<th class="py-2 px-2">${t}</th>`).join('')}</tr></thead>
+        <tbody class="divide-y divide-[#1f3b10]/80 bg-[#0c1a08]/65">${filas || '<tr><td colspan="11" class="py-4 text-center">Sin pedidos.</td></tr>'}</tbody>
       </table>
     </div>`;
 }
