@@ -37,13 +37,13 @@ const CREDENCIALES_USUARIOS = {
   admin: {
     clave: 'Candess',
     nombre: 'Admin',
-    vistasPermitidas: ['jornada', 'cocina', 'pedidos', 'costos', 'balance', 'domiciliario'],
+    vistasPermitidas: ['jornada', 'cocina', 'pedidos', 'clientes', 'costos', 'balance', 'domiciliario'],
     vistaInicial: 'balance'
   },
   operacion: {
     clave: 'Pastel',
     nombre: 'Cocina y Pedidos',
-    vistasPermitidas: ['cocina', 'pedidos', 'jornada'],
+    vistasPermitidas: ['cocina', 'pedidos', 'clientes', 'jornada'],
     vistaInicial: 'cocina'
   },
   domiciliario: {
@@ -64,6 +64,11 @@ const state = {
   claveAlertas: '',
   costoBaseReferencia: 0,
   historial: {},
+  clientes: {},
+  clienteAbiertoId: null,
+  clienteElegidoId: null,
+  clienteEditandoId: null,
+  guardandoCliente: false,
   basesDomiciliarios: { Mateo: 50000, Rafael: 50000 },
   jornadaIniciada: false,
   avisoVentaTotalMostrado: false,
@@ -256,6 +261,11 @@ function inicializarFirebase() {
     onValue(ref(db, '.info/connected'), (snap) => {
       state.firebaseConectado = snap.val() === true;
     });
+
+    onValue(ref(db, 'clientes'), (snap) => {
+      state.clientes = snap.val() || {};
+      renderizarClientes();
+    }, (err) => console.warn('Error leyendo clientes:', err));
 
     onValue(jornadaRef, (snap) => {
       const data = snap.val();
@@ -519,6 +529,9 @@ function guardarPedidoFirebase(pedido) {
 
 function actualizarPedidoFirebase(pedidoId, cambios) {
   if (!state.firebaseReady || !db || !pedidoId) return;
+  const actual = state.pedidos.find((p) => p.id === pedidoId);
+  if (cambios.estadoCompra === 'Pagado' && !cambios.fechaPago && !actual?.fechaPago) cambios = { ...cambios, fechaPago: Date.now() };
+  if (cambios.estadoCompra === 'Debe') cambios = { ...cambios, fechaPago: null };
   update(ref(db, `pedidos/${pedidoId}`), cambios).catch((err) => {
     console.warn('Error actualizando pedido en Firebase:', err);
   });
@@ -703,6 +716,7 @@ function guardarHistorialLocalSolo() {
       mensajeAlineacion: state.mensajeAlineacion,
       horaReparto: state.horaReparto,
       historial: state.historial,
+      clientes: state.clientes,
       costoBaseReferencia: state.costoBaseReferencia,
       basesDomiciliarios: state.basesDomiciliarios,
       jornadaIniciada: state.jornadaIniciada,
@@ -733,6 +747,7 @@ function cargarHistorialLocal() {
       if (saved.mensajeAlineacion) state.mensajeAlineacion = saved.mensajeAlineacion;
       if (typeof saved.horaReparto === 'string') state.horaReparto = saved.horaReparto;
       if (saved.historial) state.historial = saved.historial;
+      if (saved.clientes) state.clientes = saved.clientes;
       if (typeof saved.costoBaseReferencia === 'number') state.costoBaseReferencia = saved.costoBaseReferencia;
       if (saved.basesDomiciliarios) state.basesDomiciliarios = { ...state.basesDomiciliarios, ...saved.basesDomiciliarios };
       if (typeof saved.jornadaIniciada === 'boolean') state.jornadaIniciada = saved.jornadaIniciada;
@@ -1763,6 +1778,8 @@ async function validarYCrearPedido(datos) {
 
   const nuevoPedido = {
     id: idPedido,
+    clienteId: datos.clienteId || null,
+    fechaPago: datos.estadoCompra === 'Pagado' ? Date.now() : null,
     fecha: obtenerFechaFormateada(fechaInfo.iso),
     fechaISO: fechaInfo.iso,
     cliente: datos.cliente,
@@ -1839,12 +1856,14 @@ async function registrarPedidoManual() {
     return;
   }
 
+  const clienteExistente = buscarClienteParaPedido(cliente, telefono);
   state.guardandoPedido = true;
   let creado = false;
   try {
     creado = await validarYCrearPedido({
-      fechaISO, cliente, telefono, direccion, medioPago, estadoCompra, domicilio, pollo, cerdo, mixto, obs, precioUnitario
+      fechaISO, cliente, telefono, direccion, medioPago, estadoCompra, domicilio, pollo, cerdo, mixto, obs, precioUnitario, clienteId: clienteExistente?.id || null
     });
+    if (creado) await vincularClienteAPedido(creado, clienteExistente);
   } finally {
     state.guardandoPedido = false;
   }
@@ -1858,6 +1877,7 @@ async function registrarPedidoManual() {
     dom.valorDomicilio.value = 0;
     state.descuentoActivoKey = null;
 
+    state.clienteElegidoId = null;
     sincronizarBotonesDescuento();
     recalcularTotalForm();
     mostrarToast(`✅ Pedido ${creado.id} guardado (${creado.fecha}) y enviado a cola.`, 'success');
@@ -2291,7 +2311,7 @@ function renderizarTablaSheets() {
     })
     .sort((a, b) => {
       const peso = (pedido) => (esPedidoEnRutaOAsignado(pedido) ? 0 : 1);
-      return peso(a) - peso(b);
+      return peso(a) - peso(b) || b.creadoEn - a.creadoEn;
     });
 
 
@@ -3222,6 +3242,7 @@ function actualizarTodasLasVistas() {
   renderizarBalance();
   renderizarDomiciliario();
   revisarAlertas();
+  renderizarClientes();
 }
 
 // =========================================================================
@@ -3244,6 +3265,9 @@ function registrarEventos() {
     e.preventDefault();
     iniciarSesionUsuario();
   });
+
+  [dom.cliNombre, dom.cliTel].forEach((campo) => campo.addEventListener('input', () => sugerirClientes(campo.value)));
+  ['clientSearch', 'clientOnlyDebt'].forEach((id) => document.getElementById(id).addEventListener('input', renderizarClientes));
 
   dom.orderForm.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -3356,6 +3380,7 @@ function registrarEventos() {
     const actionBtn = e.target.closest('[data-action]');
     if (actionBtn) {
       const action = actionBtn.getAttribute('data-action');
+      manejarAccionCliente(action, actionBtn);
       const orderId = actionBtn.getAttribute('data-order-id');
       const costId = actionBtn.getAttribute('data-cost-id');
 
@@ -3467,7 +3492,8 @@ function registrarEventos() {
       'confirmDriverModal',
       'confirmReturnQueueModal',
       'alertModal',
-      'orderConfirmModal'
+      'orderConfirmModal',
+      'clientFormModal'
     ].every((id) => document.getElementById(id).classList.contains('hidden'));
 
     if (esVistaCocinaActiva() && modalesCerrados && state.pedidoEnPantallaId && !['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) {
@@ -3500,3 +3526,292 @@ window.addEventListener('DOMContentLoaded', () => {
   verificarVentaTotal();
   inicializarFirebase();
 });
+
+// =========================================================================
+// CLIENTES
+// =========================================================================
+const soloDigitos = (v) => String(v || '').replace(/\D/g, '');
+const normalizarTexto = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
+const listaClientes = () => Object.values(state.clientes).filter((c) => !c.archivado);
+
+function resumenCliente(id) {
+  const pedidos = state.pedidos.filter((p) => p.clienteId === id).sort((a, b) => b.creadoEn - a.creadoEn);
+  const validos = pedidosValidos(pedidos);
+  const saldo = validos.filter((p) => p.estado === 'Entregado' && p.estadoCompra === 'Debe')
+    .reduce((total, p) => total + p.valor, 0);
+  return { pedidos, validos, saldo };
+}
+
+function guardarCliente(cliente) {
+  state.clientes[cliente.id] = cliente;
+  guardarHistorialLocalSolo();
+  if (!state.firebaseReady) return;
+  set(ref(db, `clientes/${cliente.id}`), cliente).catch((err) => {
+    console.warn('Error guardando cliente:', err);
+    mostrarToast('❌ El cliente no se guardó en la nube. Revisa las reglas de Firebase.', 'error', 9000);
+  });
+}
+
+async function crearCliente({ nombre, telefono, direccion, otrasDirecciones = '', notas = '' }) {
+  const { numero, sufijo } = await reservarConsecutivo('secuenciaCliente', Object.keys(state.clientes));
+  const id = `CLI-${String(numero).padStart(4, '0')}${sufijo}`;
+  guardarCliente({ id, nombre, telefono, direccion, otrasDirecciones, notas, creadoEn: Date.now() });
+  return id;
+}
+
+function buscarClienteParaPedido(nombre, telefono) {
+  const tel = soloDigitos(telefono);
+  const todos = Object.values(state.clientes);
+  const elegido = state.clientes[state.clienteElegidoId];
+  if (elegido && soloDigitos(elegido.telefono) === tel) return elegido;
+  const mismoTel = todos.filter((c) => tel && soloDigitos(c.telefono) === tel);
+  const exacto = mismoTel.find((c) => normalizarTexto(c.nombre) === normalizarTexto(nombre));
+  if (exacto) return exacto;
+  return mismoTel.find((c) => window.confirm(
+    `El teléfono ${telefono} ya es de ${c.nombre} (${c.id}).\n\nAceptar: es el mismo cliente.\nCancelar: es otra persona.`
+  )) || null;
+}
+
+// Vincula el pedido recién guardado; si el cliente no existe, lo crea.
+async function vincularClienteAPedido(pedido, existente) {
+  let id = existente?.id;
+  if (!id) {
+    id = await crearCliente({ nombre: pedido.cliente, telefono: pedido.telefono, direccion: pedido.direccion });
+  } else {
+    const direcciones = [existente.direccion, ...String(existente.otrasDirecciones || '').split('\n')].map(normalizarTexto);
+    const nueva = !direcciones.includes(normalizarTexto(pedido.direccion));
+    if (nueva || existente.archivado) {
+      guardarCliente({
+        ...existente,
+        archivado: false,
+        otrasDirecciones: nueva ? [existente.otrasDirecciones, pedido.direccion].filter(Boolean).join('\n') : existente.otrasDirecciones || ''
+      });
+    }
+  }
+  pedido.clienteId = id;
+  actualizarPedidoFirebase(pedido.id, { clienteId: id });
+  guardarHistorialLocalSolo();
+  actualizarTodasLasVistas();
+}
+
+function sugerirClientes(texto) {
+  const caja = document.getElementById('clientSuggestions');
+  const q = normalizarTexto(texto);
+  const hallados = q.length < 3 ? [] : listaClientes()
+    .filter((c) => normalizarTexto(`${c.nombre} ${c.telefono}`).includes(q)).slice(0, 5);
+  caja.classList.toggle('hidden', !hallados.length);
+  caja.innerHTML = hallados.map((c) => `
+    <button type="button" data-action="pick-client" data-client-id="${escapeHtml(c.id)}" class="candelaria-surface w-full text-left rounded-xl px-3 py-2 text-sm cursor-pointer">
+      <strong>${escapeHtml(c.nombre)}</strong> • ${escapeHtml(c.telefono)} • ${escapeHtml(c.direccion)}
+    </button>`).join('');
+}
+
+function usarClienteEnPedido(id) {
+  const c = state.clientes[id];
+  if (!c) return;
+  state.clienteElegidoId = id;
+  dom.cliNombre.value = c.nombre;
+  dom.cliTel.value = c.telefono;
+  dom.cliDir.value = c.direccion;
+  document.getElementById('clientSuggestions').classList.add('hidden');
+}
+
+function renderizarClientes() {
+  const cuerpo = document.getElementById('clientsTableBody');
+  if (!cuerpo) return;
+  const ficha = document.getElementById('clientDetail');
+  const panel = document.getElementById('clientPanel');
+  const abierto = state.clientes[state.clienteAbiertoId];
+  panel.classList.toggle('hidden', Boolean(abierto));
+  ficha.classList.toggle('hidden', !abierto);
+  if (abierto) {
+    ficha.innerHTML = construirFichaCliente(abierto);
+    return;
+  }
+
+  const datos = listaClientes().map((c) => ({ c, r: resumenCliente(c.id) }));
+  const enMora = datos.filter((d) => d.r.saldo > 0);
+  document.getElementById('clientsTotal').textContent = datos.length;
+  document.getElementById('clientsDebtors').textContent = enMora.length;
+  document.getElementById('clientsBalance').textContent = formatMoney(enMora.reduce((t, d) => t + d.r.saldo, 0));
+
+  const q = normalizarTexto(document.getElementById('clientSearch').value);
+  const visibles = (document.getElementById('clientOnlyDebt').checked ? enMora : datos)
+    .filter(({ c }) => normalizarTexto(`${c.id} ${c.nombre} ${c.telefono} ${c.direccion} ${c.otrasDirecciones || ''}`).includes(q))
+    .sort((a, b) => a.c.nombre.localeCompare(b.c.nombre, 'es'));
+
+  cuerpo.innerHTML = visibles.length ? visibles.map(({ c, r }) => `
+    <tr data-action="open-client" data-client-id="${escapeHtml(c.id)}" class="cursor-pointer hover:bg-[#1c3b13]/65">
+      <td class="py-2 px-2 font-black text-[#e5c100] whitespace-nowrap">${escapeHtml(c.id)}</td>
+      <td class="py-2 px-2 font-bold text-white">${escapeHtml(c.nombre)}</td>
+      <td class="py-2 px-2">${escapeHtml(c.telefono)}</td>
+      <td class="py-2 px-2 break-words">${escapeHtml(c.direccion)}</td>
+      <td class="py-2 px-2 text-center">${r.validos.length}</td>
+      <td class="py-2 px-2"><span class="status-badge ${r.saldo ? 'buy-badge--debe' : 'buy-badge--pagado'}">${r.saldo ? 'Mora' : 'Al día'}</span></td>
+      <td class="py-2 px-2 whitespace-nowrap">${r.saldo ? formatMoney(r.saldo) : '—'}</td>
+    </tr>`).join('') : '<tr><td colspan="7" class="py-6 text-center">No hay clientes que coincidan.</td></tr>';
+}
+
+function construirFichaCliente(c) {
+  const { pedidos, validos, saldo } = resumenCliente(c.id);
+  const suma = (campo) => validos.reduce((t, p) => t + (Number(p[campo]) || 0), 0);
+  const boton = (accion, texto, clase = 'candelaria-btn-secondary', extra = '') =>
+    `<button type="button" data-action="${accion}" data-client-id="${escapeHtml(c.id)}" ${extra} class="${clase} px-4 py-2 rounded-xl text-sm font-extrabold cursor-pointer">${texto}</button>`;
+  const dato = (titulo, valor, nota = '') => `<div class="candelaria-card rounded-2xl p-4"><span class="text-[11px] font-bold uppercase text-[#c4d0b8] block">${titulo}</span><span class="text-2xl font-black block mt-1">${valor}</span><span class="text-xs text-[#c4d0b8]">${nota}</span></div>`;
+  const filas = pedidos.map((p) => `
+    <tr class="${p.estado === 'Cancelado' ? 'opacity-60' : ''}">
+      ${[p.id, p.fecha, p.pollo, p.cerdo, p.mixto, p.totalPasteles, formatMoney(p.domicilioValor || 0), formatMoney(p.valor), p.estado]
+    .map((v) => `<td class="py-2 px-2">${escapeHtml(v)}</td>`).join('')}
+      <td class="py-2 px-2">${p.estado === 'Cancelado' ? '—' : `<span class="status-badge ${p.estadoCompra === 'Pagado' ? 'buy-badge--pagado' : 'buy-badge--debe'}">${escapeHtml(p.estadoCompra)}</span>`}</td>
+      <td class="py-2 px-2">${p.estado !== 'Cancelado' && p.estadoCompra === 'Debe' ? boton('pay-order', 'Marcar pagado', 'candelaria-btn-primary', `data-order-id="${escapeHtml(p.id)}"`) : ''}</td>
+    </tr>`).join('');
+
+  return `
+    ${boton('close-client', '← Volver a clientes')}
+    <div class="candelaria-card rounded-2xl p-4 flex flex-wrap justify-between gap-3">
+      <div>
+        <h2 class="text-2xl font-black">${escapeHtml(c.nombre)}</h2>
+        <div class="flex flex-wrap items-center gap-2 mt-1">
+          <strong class="text-[#e5c100]">${escapeHtml(c.id)}</strong>
+          <span class="status-badge ${saldo ? 'buy-badge--debe' : 'buy-badge--pagado'}">${saldo ? 'En mora' : 'Al día'}</span>
+          ${saldo ? `<strong class="text-red-300 text-lg">Saldo: ${formatMoney(saldo)}</strong>` : ''}
+        </div>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        ${boton('client-new-order', 'Nuevo pedido', 'candelaria-btn-primary')}
+        ${boton('client-whatsapp', 'WhatsApp')}
+        ${boton('edit-client', 'Editar')}
+        ${boton('delete-client', 'Eliminar', 'bg-red-900 text-red-100')}
+      </div>
+    </div>
+    <div class="candelaria-card rounded-2xl p-4 text-sm space-y-1 whitespace-pre-line"><div>📞 ${escapeHtml(c.telefono)}</div><div>📍 ${escapeHtml(c.direccion)}</div>${c.otrasDirecciones ? `<div class="text-[#c4d0b8]">Otras direcciones:\n${escapeHtml(c.otrasDirecciones)}</div>` : ''}${c.notas ? `<div>📌 ${escapeHtml(c.notas)}</div>` : ''}</div>
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      ${dato('Pedidos registrados', validos.length, 'Sin contar cancelados')}
+      ${dato('Pasteles comprados', suma('totalPasteles'), `Pollo ${suma('pollo')} · Cerdo ${suma('cerdo')} · Mixto ${suma('mixto')}`)}
+      ${dato('Valor total', formatMoney(suma('valor')), 'Incluye domicilios')}
+      ${dato('Última compra', validos[0] ? escapeHtml(validos[0].fecha) : '—')}
+    </div>
+    <div class="overflow-x-auto rounded-2xl border border-[#2b4d16]/80">
+      <table class="w-full text-left text-xs">
+        <thead><tr>${['ID PEDIDO', 'FECHA', 'POLLO', 'CERDO', 'MIXTO', 'TOTAL PASTELES', 'DOMICILIO', 'VALOR', 'ESTADO', 'PAGO', ''].map((t) => `<th class="py-2 px-2">${t}</th>`).join('')}</tr></thead>
+        <tbody>${filas || '<tr><td colspan="11" class="py-4 text-center">Sin pedidos.</td></tr>'}</tbody>
+      </table>
+    </div>`;
+}
+
+function abrirFormularioCliente(id = null) {
+  const c = state.clientes[id] || {};
+  state.clienteEditandoId = id;
+  ['nombre', 'telefono', 'direccion', 'otrasDirecciones', 'notas'].forEach((campo) => {
+    document.getElementById(`client-${campo}`).value = c[campo] || '';
+  });
+  setModalVisible('clientFormModal', true);
+}
+
+async function guardarFormularioCliente() {
+  if (state.guardandoCliente) return;
+  const datos = Object.fromEntries(['nombre', 'telefono', 'direccion', 'otrasDirecciones', 'notas']
+    .map((campo) => [campo, document.getElementById(`client-${campo}`).value.trim()]));
+  if (!datos.nombre || !datos.telefono || !datos.direccion) {
+    mostrarToast('⚠️ Nombre, teléfono y dirección son obligatorios.', 'warning');
+    return;
+  }
+  const id = state.clienteEditandoId;
+  const repetido = listaClientes().find((c) => c.id !== id && soloDigitos(c.telefono) === soloDigitos(datos.telefono));
+  if (repetido && !window.confirm(`Ese teléfono ya es de ${repetido.nombre} (${repetido.id}). ¿Guardar de todas formas?`)) return;
+  state.guardandoCliente = true;
+  if (id) guardarCliente({ ...state.clientes[id], ...datos });
+  else await crearCliente(datos);
+  state.guardandoCliente = false;
+  setModalVisible('clientFormModal', false);
+  renderizarClientes();
+}
+
+function eliminarCliente(id) {
+  const c = state.clientes[id];
+  const { pedidos, validos } = resumenCliente(id);
+  if (validos.some((p) => p.estadoCompra === 'Debe')) {
+    mostrarToast('⚠️ No se puede eliminar: tiene pedidos sin pagar.', 'warning', 6000);
+    return;
+  }
+  const conHistorial = pedidos.length > 0;
+  if (!window.confirm(conHistorial ? `${c.nombre} tiene historial: se archivará. ¿Continuar?` : `¿Eliminar a ${c.nombre}?`)) return;
+  if (conHistorial) {
+    guardarCliente({ ...c, archivado: true });
+  } else {
+    delete state.clientes[id];
+    guardarHistorialLocalSolo();
+    if (state.firebaseReady) remove(ref(db, `clientes/${id}`)).catch((err) => console.warn('Error eliminando cliente:', err));
+  }
+  state.clienteAbiertoId = null;
+  renderizarClientes();
+}
+
+function marcarPedidoPagado(orderId) {
+  const pedido = state.pedidos.find((p) => p.id === orderId);
+  if (!pedido || !window.confirm(`¿Marcar como pagado el pedido ${orderId} por ${formatMoney(pedido.valor)}?`)) return;
+  const cambios = { estadoCompra: 'Pagado', fechaPago: Date.now() };
+  Object.assign(pedido, cambios);
+  actualizarPedidoFirebase(pedido.id, cambios);
+  guardarHistorialLocalSolo();
+  actualizarTodasLasVistas();
+}
+
+// Crea clientes a partir de los pedidos antiguos, agrupando por teléfono.
+async function importarClientes() {
+  const sueltos = state.pedidos.filter((p) => !p.clienteId).sort((a, b) => b.creadoEn - a.creadoEn);
+  const grupos = new Map();
+  sueltos.forEach((p) => {
+    const clave = soloDigitos(p.telefono) || normalizarTexto(p.cliente);
+    grupos.set(clave, [...(grupos.get(clave) || []), p]);
+  });
+  if (!grupos.size) {
+    mostrarToast('No hay pedidos pendientes por vincular.', 'info');
+    return;
+  }
+  if (state.guardandoCliente || !window.confirm(`Hay ${sueltos.length} pedidos sin cliente, de ${grupos.size} teléfonos. ¿Crear y vincular los clientes?`)) return;
+  state.guardandoCliente = true;
+  for (const pedidos of grupos.values()) {
+    const nombres = [...new Set(pedidos.map((p) => normalizarTexto(p.cliente)))];
+    const unir = nombres.length === 1 || window.confirm(
+      `El teléfono ${pedidos[0].telefono} aparece con estos nombres:\n${[...new Set(pedidos.map((p) => p.cliente))].join('\n')}\n\nAceptar: es una sola persona.\nCancelar: son personas distintas.`
+    );
+    const subgrupos = unir ? [pedidos] : nombres.map((n) => pedidos.filter((p) => normalizarTexto(p.cliente) === n));
+    for (const grupo of subgrupos) {
+      const p = grupo[0];
+      const existente = Object.values(state.clientes).find((c) => soloDigitos(c.telefono) === soloDigitos(p.telefono)
+        && normalizarTexto(c.nombre) === normalizarTexto(p.cliente));
+      const id = existente?.id || await crearCliente({ nombre: p.cliente, telefono: p.telefono, direccion: p.direccion });
+      grupo.forEach((pedido) => {
+        pedido.clienteId = id;
+        actualizarPedidoFirebase(pedido.id, { clienteId: id });
+      });
+    }
+  }
+  state.guardandoCliente = false;
+  guardarHistorialLocalSolo();
+  actualizarTodasLasVistas();
+  mostrarToast('✅ Clientes creados y vinculados.', 'success');
+}
+
+function manejarAccionCliente(accion, boton) {
+  const id = boton.getAttribute('data-client-id');
+  const acciones = {
+    'pick-client': () => usarClienteEnPedido(id),
+    'open-client': () => { state.clienteAbiertoId = id; renderizarClientes(); },
+    'close-client': () => { state.clienteAbiertoId = null; renderizarClientes(); },
+    'new-client': () => abrirFormularioCliente(),
+    'edit-client': () => abrirFormularioCliente(id),
+    'save-client': () => guardarFormularioCliente(),
+    'cancel-client': () => setModalVisible('clientFormModal', false),
+    'delete-client': () => eliminarCliente(id),
+    'import-clients': () => importarClientes(),
+    'pay-order': () => marcarPedidoPagado(boton.getAttribute('data-order-id')),
+    'client-new-order': () => { cambiarVista('pedidos'); usarClienteEnPedido(id); },
+    'client-whatsapp': () => {
+      const tel = soloDigitos(state.clientes[id].telefono);
+      window.open(`https://wa.me/${tel.length === 10 ? '57' : ''}${tel}`, '_blank', 'noopener');
+    }
+  };
+  if (acciones[accion]) acciones[accion]();
+}
