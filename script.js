@@ -466,6 +466,49 @@ function filasJornadas() {
   });
 }
 
+function construirMensajeConfirmacion(p) {
+  const miles = (valor) => (valor / 1000).toLocaleString('es-CO');
+  const sabores = SABORES.filter((sabor) => p[sabor] > 0)
+    .map((sabor) => `•  ${p[sabor]} PASTEL ${sabor.toUpperCase()}`);
+  return [
+    `¡Listo, ${p.cliente.toUpperCase()} ! 🙏🏻☺️ Le confirmo su pedido en Candelaria Sabor & Sazón:`,
+    '',
+    ...sabores,
+    `•  ${p.direccion.toUpperCase()}`,
+    `•  ${p.telefono}`,
+    p.medioPago === 'Transferencia' ? 'PAGO POR TRANSFERENCIA' : 'PAGO EN EFECTIVO',
+    '',
+    ...(p.domicilioValor > 0 ? [`Domicilio +${miles(p.domicilioValor)}mil`] : []),
+    `Total pedido: ${miles(p.valor)} mil`,
+    '',
+    '📲 Nequi / Llave Candelaria:',
+    '0094162414',
+    '',
+    'Nuestro domiciliario se comunicará con usted apenas vaya en camino a su dirección. 🛵🌿✨'
+  ].join('\n');
+}
+
+function mostrarConfirmacionPedido(pedido) {
+  const campo = document.getElementById('orderConfirmText');
+  if (!campo) return;
+  campo.value = construirMensajeConfirmacion(pedido);
+  setModalVisible('orderConfirmModal', true);
+}
+
+async function copiarConfirmacionPedido() {
+  const campo = document.getElementById('orderConfirmText');
+  try {
+    await navigator.clipboard.writeText(campo.value);
+  } catch (err) {
+    campo.select();
+    if (!document.execCommand('copy')) {
+      mostrarToast('⚠️ No se pudo copiar. Selecciona el texto y cópialo manualmente.', 'warning');
+      return;
+    }
+  }
+  mostrarToast('📋 Mensaje copiado. Pégalo en WhatsApp.', 'success');
+}
+
 function guardarPedidoFirebase(pedido) {
   if (!state.firebaseReady || !db || !pedido || !pedido.id) return;
   set(ref(db, `pedidos/${pedido.id}`), pedido).catch((err) => {
@@ -1750,6 +1793,7 @@ async function validarYCrearPedido(datos) {
   }
   guardarHistorialLocal();
   guardarPedidoFirebase(nuevoPedido);
+  mostrarConfirmacionPedido(nuevoPedido);
   actualizarTodasLasVistas();
 
   if (quedaAgotadoConEstePedido && !state.avisoVentaTotalMostrado) {
@@ -2269,17 +2313,17 @@ function renderizarTablaSheets() {
 
     const filaBase = `
       <tr data-select-order-id="${p.id}" class="cursor-pointer hover:bg-[#1c3b13]/65 transition ${esSeleccionado ? 'order-row--selected' : ''} ${esEnReparto ? 'bg-[#e5c100]/10' : ''} ${p.estado === 'Cancelado' ? 'opacity-70' : ''}">
-        <td class="py-2.5 px-3 font-black text-[#e5c100]">${esPedidoDemorado(p) ? '<span class="bg-red-600 text-white text-[10px] font-black px-1.5 py-0.5 rounded mr-1.5">+40</span>' : ''}${escapeHtml(p.id)}</td>
-        <td class="py-2.5 px-3 font-bold text-white">${escapeHtml(p.cliente)}</td>
-        <td class="py-2.5 px-3"><span class="status-badge ${estadoClase}">${escapeHtml(p.estado)}</span></td>
-        <td class="py-2.5 px-3"><span class="status-badge ${p.estadoCompra === 'Pagado' ? 'buy-badge--pagado' : 'buy-badge--debe'}">${escapeHtml(p.estadoCompra)}</span></td>
-        <td class="py-2.5 px-3 font-bold text-[#fde047]">${escapeHtml(p.domi || '-')}</td>
-        <td class="py-2.5 px-3 text-center font-bold">${p.cerdo}</td>
-        <td class="py-2.5 px-3 text-center font-bold">${p.pollo}</td>
-        <td class="py-2.5 px-3 text-center font-bold">${p.mixto}</td>
-        <td class="py-2.5 px-3 text-center font-black text-[#e5c100]">${p.totalPasteles}</td>
-        <td class="py-2.5 px-3 text-[#d7decb] table-dir-cell" title="${escapeHtml(p.direccion)}">${escapeHtml(p.direccion)}</td>
-        <td class="py-2.5 px-3 font-black text-[#a7e068]">${formatMoney(p.valor)}</td>
+        <td class="py-2 px-1.5 font-black text-[#e5c100] whitespace-nowrap">${esPedidoDemorado(p) ? '<span class="bg-red-600 text-white text-[10px] font-black px-1.5 py-0.5 rounded mr-1.5">+40</span>' : ''}${escapeHtml(p.id)}</td>
+        <td class="py-2 px-1.5 font-bold text-white">${escapeHtml(p.cliente)}</td>
+        <td class="py-2 px-1.5"><span class="status-badge ${estadoClase}">${escapeHtml(p.estado)}</span></td>
+        <td class="py-2 px-1.5"><span class="status-badge ${p.estadoCompra === 'Pagado' ? 'buy-badge--pagado' : 'buy-badge--debe'}">${escapeHtml(p.estadoCompra)}</span></td>
+        <td class="py-2 px-1.5 font-bold text-[#fde047]">${escapeHtml(p.domi || '-')}</td>
+        <td class="py-2 px-1.5 text-center font-bold">${p.cerdo}</td>
+        <td class="py-2 px-1.5 text-center font-bold">${p.pollo}</td>
+        <td class="py-2 px-1.5 text-center font-bold">${p.mixto}</td>
+        <td class="py-2 px-1.5 text-center font-black text-[#e5c100]">${p.totalPasteles}</td>
+        <td class="py-2 px-1.5 text-[#d7decb] break-words" title="${escapeHtml(p.direccion)}">${escapeHtml(p.direccion)}</td>
+        <td class="py-2 px-1.5 font-black text-[#a7e068] whitespace-nowrap">${formatMoney(p.valor)}</td>
       </tr>
     `;
     return esSeleccionado ? filaBase + construirFilaResumenInline(p) : filaBase;
@@ -3345,6 +3389,8 @@ function registrarEventos() {
           state.pedidoCocinaElegidoId = actionBtn.dataset.orderId;
           renderizarCocina();
           break;
+        case 'copy-order-confirm': copiarConfirmacionPedido(); break;
+        case 'close-order-confirm': setModalVisible('orderConfirmModal', false); break;
         case 'open-alerts': setModalVisible('alertModal', true); break;
         case 'close-alerts': setModalVisible('alertModal', false); break;
         case 'repeat-voice': repetirVozActual(); break;
@@ -3420,7 +3466,8 @@ function registrarEventos() {
       'soldOutModal',
       'confirmDriverModal',
       'confirmReturnQueueModal',
-      'alertModal'
+      'alertModal',
+      'orderConfirmModal'
     ].every((id) => document.getElementById(id).classList.contains('hidden'));
 
     if (esVistaCocinaActiva() && modalesCerrados && state.pedidoEnPantallaId && !['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) {
