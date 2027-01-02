@@ -683,3 +683,11 @@ main > div:has(> #view-pedidos:not(.hidden)) { max-width: 92rem; }
 #clientSuggestions button { background: #24441a; border: 1px solid #3d6a25; transition: background-color 0.15s ease, border-color 0.15s ease; }
 #clientSuggestions button:hover,
 #clientSuggestions button:focus-visible { background: #3a6322; border-color: var(--candelaria-gold); outline: none; }
+
+
+/* Altura fija para el detalle del resumen: nada se desplaza al agregar líneas */
+.order-summary .order-lines { flex: none; height: 10rem; min-height: 10rem; overflow-y: auto; }
+.order-summary .order-line { line-height: 1.25rem; }
+
+/* Producto con al menos una unidad */
+.order-column .order-product.candelaria-surface.has-qty { border-color: var(--candelaria-gold); box-shadow: 0 0 0 1px var(--candelaria-gold), 0 0 12px rgba(229, 193, 0, 0.25); }
