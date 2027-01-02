@@ -121,6 +121,18 @@
     </div>
   </div>
 
+  <!-- MODAL DE CLIENTE -->
+  <div id="clientFormModal" class="no-print hidden fixed inset-0 bg-[#050d03]/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="candelaria-card rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-3 max-h-[90vh] overflow-y-auto">
+      <h3 class="text-xl font-extrabold text-[#a7e068]">Datos del cliente</h3>
+      <label class="text-xs font-bold block">Nombre<input type="text" id="client-nombre" class="candelaria-input w-full rounded-xl px-3.5 py-2.5 text-sm focus:outline-none" /></label><label class="text-xs font-bold block">Teléfono<input type="text" id="client-telefono" class="candelaria-input w-full rounded-xl px-3.5 py-2.5 text-sm focus:outline-none" /></label><label class="text-xs font-bold block">Dirección principal<input type="text" id="client-direccion" class="candelaria-input w-full rounded-xl px-3.5 py-2.5 text-sm focus:outline-none" /></label><label class="text-xs font-bold block">Otras direcciones (una por línea)<textarea id="client-otrasDirecciones" rows="2" class="candelaria-input w-full rounded-xl px-3.5 py-2.5 text-sm focus:outline-none"></textarea></label><label class="text-xs font-bold block">Notas<textarea id="client-notas" rows="2" class="candelaria-input w-full rounded-xl px-3.5 py-2.5 text-sm focus:outline-none"></textarea></label>
+      <div class="grid grid-cols-2 gap-3">
+        <button type="button" data-action="cancel-client" class="candelaria-btn-secondary font-bold py-3 rounded-xl text-sm cursor-pointer">Cancelar</button>
+        <button type="button" data-action="save-client" class="candelaria-btn-primary font-black py-3 rounded-xl text-sm cursor-pointer">Guardar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL DE CONFIRMACIÓN DEL PEDIDO -->
   <div id="orderConfirmModal" class="no-print hidden fixed inset-0 bg-[#050d03]/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
     <div class="candelaria-card rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-3">
@@ -409,6 +421,9 @@
           <button type="button" data-view="pedidos" title="Pedidos" class="nav-btn hidden w-full px-3 py-2.5 rounded-xl text-sm transition cursor-pointer flex items-center gap-2.5">
             <i class="bi bi-basket-fill text-base shrink-0"></i>
             <span class="nav-label truncate">Pedidos</span>
+          </button>
+          <button type="button" data-view="clientes" title="Clientes" class="nav-btn hidden w-full px-3 py-2.5 rounded-xl text-sm transition cursor-pointer flex items-center gap-2.5">
+            <i class="bi bi-people-fill"></i><span class="nav-label">Clientes</span>
           </button>
           <button type="button" data-view="costos" title="Costos y Gastos" class="nav-btn hidden w-full px-3 py-2.5 rounded-xl text-sm transition cursor-pointer flex items-center gap-2.5">
             <i class="bi bi-cash-coin text-base shrink-0"></i>
@@ -755,6 +770,7 @@
                     <input type="text" id="cliDir" required placeholder="Ej: Cra 15 # 24-10, Pescaíto" class="candelaria-input w-full rounded-xl px-3.5 py-2.5 focus:outline-none" />
                   </div>
                 </div>
+                <div id="clientSuggestions" class="hidden space-y-1"></div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div class="candelaria-surface rounded-2xl p-4 flex items-center justify-between">
@@ -878,6 +894,35 @@
                 </table>
               </div>
             </div>
+          </section>
+
+          <!-- VISTA: CLIENTES -->
+          <section id="view-clientes" class="app-view hidden space-y-4">
+            <div id="clientPanel" class="space-y-4">
+              <div class="flex flex-wrap justify-between items-center gap-2">
+                <h2 class="text-2xl font-black text-[#a7e068]">Clientes</h2>
+                <div class="flex gap-2">
+                  <button type="button" data-action="import-clients" class="candelaria-btn-secondary px-4 py-2 rounded-xl text-sm font-bold cursor-pointer">Importar desde pedidos</button>
+                  <button type="button" data-action="new-client" class="candelaria-btn-primary px-4 py-2 rounded-xl text-sm font-black cursor-pointer">+ Nuevo cliente</button>
+                </div>
+              </div>
+              <div class="grid grid-cols-3 gap-3">
+                <div class="candelaria-card rounded-2xl p-4"><span class="text-[11px] font-bold block">CLIENTES</span><span id="clientsTotal" class="text-2xl font-black">0</span></div>
+                <div class="candelaria-card rounded-2xl p-4"><span class="text-[11px] font-bold block">EN MORA</span><span id="clientsDebtors" class="text-2xl font-black text-red-300">0</span></div>
+                <div class="candelaria-card rounded-2xl p-4"><span class="text-[11px] font-bold block">SALDO PENDIENTE</span><span id="clientsBalance" class="text-2xl font-black text-[#e5c100]">$0</span></div>
+              </div>
+              <div class="flex flex-wrap items-center gap-3">
+                <input type="search" id="clientSearch" placeholder="Buscar por ID, nombre, teléfono o dirección..." class="candelaria-input flex-1 min-w-[200px] rounded-xl px-3.5 py-2.5 text-sm focus:outline-none" />
+                <label class="text-sm font-bold flex items-center gap-2"><input type="checkbox" id="clientOnlyDebt" /> Solo en mora</label>
+              </div>
+              <div class="overflow-x-auto rounded-2xl border border-[#2b4d16]/80">
+                <table class="w-full text-left text-xs">
+                  <thead><tr><th class="py-2 px-2">ID</th><th class="py-2 px-2">NOMBRE</th><th class="py-2 px-2">TELÉFONO</th><th class="py-2 px-2">DIRECCIÓN</th><th class="py-2 px-2">PEDIDOS</th><th class="py-2 px-2">ESTADO</th><th class="py-2 px-2">SALDO</th></tr></thead>
+                  <tbody id="clientsTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+            <div id="clientDetail" class="hidden space-y-4"></div>
           </section>
 
           <!-- VISTA 3: COSTOS OPERATIVOS Y GASTOS OPERACIONALES -->
