@@ -3757,43 +3757,6 @@ function marcarPedidoPagado(orderId) {
   actualizarTodasLasVistas();
 }
 
-// Crea clientes a partir de los pedidos antiguos, agrupando por teléfono.
-async function importarClientes() {
-  const sueltos = state.pedidos.filter((p) => !p.clienteId).sort((a, b) => b.creadoEn - a.creadoEn);
-  const grupos = new Map();
-  sueltos.forEach((p) => {
-    const clave = soloDigitos(p.telefono) || normalizarTexto(p.cliente);
-    grupos.set(clave, [...(grupos.get(clave) || []), p]);
-  });
-  if (!grupos.size) {
-    mostrarToast('No hay pedidos pendientes por vincular.', 'info');
-    return;
-  }
-  if (state.guardandoCliente || !window.confirm(`Hay ${sueltos.length} pedidos sin cliente, de ${grupos.size} teléfonos. ¿Crear y vincular los clientes?`)) return;
-  state.guardandoCliente = true;
-  for (const pedidos of grupos.values()) {
-    const nombres = [...new Set(pedidos.map((p) => normalizarTexto(p.cliente)))];
-    const unir = nombres.length === 1 || window.confirm(
-      `El teléfono ${pedidos[0].telefono} aparece con estos nombres:\n${[...new Set(pedidos.map((p) => p.cliente))].join('\n')}\n\nAceptar: es una sola persona.\nCancelar: son personas distintas.`
-    );
-    const subgrupos = unir ? [pedidos] : nombres.map((n) => pedidos.filter((p) => normalizarTexto(p.cliente) === n));
-    for (const grupo of subgrupos) {
-      const p = grupo[0];
-      const existente = Object.values(state.clientes).find((c) => soloDigitos(c.telefono) === soloDigitos(p.telefono)
-        && normalizarTexto(c.nombre) === normalizarTexto(p.cliente));
-      const id = existente?.id || await crearCliente({ nombre: p.cliente, telefono: p.telefono, direccion: p.direccion });
-      grupo.forEach((pedido) => {
-        pedido.clienteId = id;
-        actualizarPedidoFirebase(pedido.id, { clienteId: id });
-      });
-    }
-  }
-  state.guardandoCliente = false;
-  guardarHistorialLocalSolo();
-  actualizarTodasLasVistas();
-  mostrarToast('✅ Clientes creados y vinculados.', 'success');
-}
-
 function manejarAccionCliente(accion, boton) {
   const id = boton.getAttribute('data-client-id');
   const acciones = {
@@ -3805,7 +3768,6 @@ function manejarAccionCliente(accion, boton) {
     'save-client': () => guardarFormularioCliente(),
     'cancel-client': () => setModalVisible('clientFormModal', false),
     'delete-client': () => eliminarCliente(id),
-    'import-clients': () => importarClientes(),
     'pay-order': () => marcarPedidoPagado(boton.getAttribute('data-order-id')),
     'client-new-order': () => { cambiarVista('pedidos'); usarClienteEnPedido(id); },
     'client-whatsapp': () => {
