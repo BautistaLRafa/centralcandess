@@ -11,6 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600;1,700&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <link rel="stylesheet" href="styles.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Jockey+One&display=swap" rel="stylesheet" />
 </head>
 <body class="candelaria-body h-screen overflow-hidden flex flex-col selection:bg-amber-400 selection:text-[#091406]">
 
@@ -675,7 +676,7 @@
 
           <!-- VISTA 2: PEDIDOS + TABLA COMPACTA CON ESTADO DESPUÉS DE CLIENTE -->
           <section id="view-pedidos" class="app-view hidden space-y-6">
-            <div class="candelaria-card rounded-3xl p-5 sm:p-7 shadow-xl">
+            <div class="candelaria-card order-card rounded-3xl p-5 sm:p-7 shadow-xl">
 <form id="orderForm" class="order-layout">
 <div class="order-main">
 <div class="border-b border-[#2b4d16]/80 pb-4">
@@ -690,8 +691,8 @@
 <div><label for="cliNombre" class="order-label">Nombre del Cliente *</label>
 <div class="order-field"><i class="bi bi-person-fill" aria-hidden="true"></i><input type="text" id="cliNombre" required placeholder="Ej: María Fernanda Gómez" class="candelaria-input order-input" /></div></div>
 <div><label for="cliTel" class="order-label">Teléfono / WhatsApp *</label>
-<div class="order-field"><i class="bi bi-whatsapp" aria-hidden="true"></i><input type="tel" id="cliTel" required placeholder="Ej: 3001234567" class="candelaria-input order-input" /></div></div>
-<div id="clientSuggestions" class="hidden space-y-1"></div>
+<div class="order-field"><i class="bi bi-whatsapp" aria-hidden="true"></i><input type="tel" id="cliTel" required placeholder="Ej: 3001234567" class="candelaria-input order-input" /><div id="clientSuggestions" class="hidden order-suggestions"></div></div></div>
+
 <div><label for="cliDir" class="order-label">Barrio y Dirección *</label>
 <div class="order-field"><i class="bi bi-geo-alt" aria-hidden="true"></i><textarea id="cliDir" required rows="4" placeholder="Ej: Pescaíto, Cra 15 # 24-10" class="candelaria-input order-input order-address"></textarea></div></div>
 <div class="order-bottom"><div><label for="cliObs" class="order-label">Observación</label>
@@ -699,22 +700,25 @@
 </div>
 <div class="order-column">
 <h3 class="order-title">Productos</h3>
-<div class="candelaria-surface order-product">
-<div><span class="font-extrabold text-[#f4f4e6] block">🐔 Pollo</span><span class="flavor-unit-price text-xs text-[#b8c4ab]">$22.000 c/u</span></div>
+<div class="candelaria-surface order-product order-product--pollo">
+<div class="order-art" aria-hidden="true"><img src="images/gallina.webp" alt="" class="art-gallina" /></div>
+<div><span class="order-name">Pollo</span><span class="flavor-unit-price text-xs text-[#b8c4ab]">$22.000 c/u</span></div>
 <div class="flex items-center gap-2">
 <button type="button" aria-label="Quitar Pollo" data-qty-target="cantPollo" data-qty-delta="-1" class="w-9 h-9 rounded-xl candelaria-btn-secondary font-black text-lg cursor-pointer">-</button>
 <input type="number" id="cantPollo" aria-label="Cantidad Pollo" value="0" min="0" class="qty-input candelaria-input w-12 text-center rounded-lg py-1 font-black text-[#e5c100]" />
 <button type="button" aria-label="Agregar Pollo" data-qty-target="cantPollo" data-qty-delta="1" class="w-9 h-9 rounded-xl candelaria-btn-primary font-black text-lg cursor-pointer">+</button>
 </div></div>
-<div class="candelaria-surface order-product">
-<div><span class="font-extrabold text-[#f4f4e6] block">🐷 Cerdo</span><span class="flavor-unit-price text-xs text-[#b8c4ab]">$22.000 c/u</span></div>
+<div class="candelaria-surface order-product order-product--cerdo">
+<div class="order-art" aria-hidden="true"><img src="images/cerdo.webp" alt="" class="art-cerdo" /></div>
+<div><span class="order-name">Cerdo</span><span class="flavor-unit-price text-xs text-[#b8c4ab]">$22.000 c/u</span></div>
 <div class="flex items-center gap-2">
 <button type="button" aria-label="Quitar Cerdo" data-qty-target="cantCerdo" data-qty-delta="-1" class="w-9 h-9 rounded-xl candelaria-btn-secondary font-black text-lg cursor-pointer">-</button>
 <input type="number" id="cantCerdo" aria-label="Cantidad Cerdo" value="0" min="0" class="qty-input candelaria-input w-12 text-center rounded-lg py-1 font-black text-[#e5c100]" />
 <button type="button" aria-label="Agregar Cerdo" data-qty-target="cantCerdo" data-qty-delta="1" class="w-9 h-9 rounded-xl candelaria-btn-primary font-black text-lg cursor-pointer">+</button>
 </div></div>
-<div class="candelaria-surface order-product">
-<div><span class="font-extrabold text-[#f4f4e6] block">🥘 Mixto</span><span class="flavor-unit-price text-xs text-[#b8c4ab]">$22.000 c/u</span></div>
+<div class="candelaria-surface order-product order-product--mixto">
+<div class="order-art" aria-hidden="true"><img src="images/gallina.webp" alt="" class="art-gallina" /><img src="images/cerdo.webp" alt="" class="art-cerdo" /></div>
+<div><span class="order-name">Mixto</span><span class="flavor-unit-price text-xs text-[#b8c4ab]">$22.000 c/u</span></div>
 <div class="flex items-center gap-2">
 <button type="button" aria-label="Quitar Mixto" data-qty-target="cantMixto" data-qty-delta="-1" class="w-9 h-9 rounded-xl candelaria-btn-secondary font-black text-lg cursor-pointer">-</button>
 <input type="number" id="cantMixto" aria-label="Cantidad Mixto" value="0" min="0" class="qty-input candelaria-input w-12 text-center rounded-lg py-1 font-black text-[#e5c100]" />
@@ -841,7 +845,7 @@
 
           <!-- VISTA: CLIENTES -->
           <section id="view-clientes" class="app-view hidden space-y-4">
-            <div id="clientPanel" class="space-y-4">
+            <div id="clientPanel" class="candelaria-card rounded-3xl p-6 shadow-xl space-y-4">
               <div class="flex flex-wrap justify-between items-center gap-2">
                 <h2 class="text-2xl font-black text-[#a7e068]">Clientes</h2>
                 <div class="flex gap-2">
@@ -858,9 +862,9 @@
                 <label class="text-sm font-bold flex items-center gap-2"><input type="checkbox" id="clientOnlyDebt" /> Solo en mora</label>
               </div>
               <div class="overflow-x-auto rounded-2xl border border-[#2b4d16]/80">
-                <table class="w-full text-left text-xs">
-                  <thead><tr><th class="py-2 px-2">ID</th><th class="py-2 px-2">NOMBRE</th><th class="py-2 px-2">TELÉFONO</th><th class="py-2 px-2">DIRECCIÓN</th><th class="py-2 px-2">PEDIDOS</th><th class="py-2 px-2">ESTADO</th><th class="py-2 px-2">SALDO</th></tr></thead>
-                  <tbody id="clientsTableBody"></tbody>
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead><tr class="bg-[#071105] text-[#e6edd9] border-b border-[#2b4d16] font-extrabold uppercase"><th class="py-2 px-2">ID</th><th class="py-2 px-2">NOMBRE</th><th class="py-2 px-2">TELÉFONO</th><th class="py-2 px-2">DIRECCIÓN</th><th class="py-2 px-2">PEDIDOS</th><th class="py-2 px-2">ESTADO</th><th class="py-2 px-2">SALDO</th></tr></thead>
+                  <tbody id="clientsTableBody" class="divide-y divide-[#1f3b10]/80 bg-[#0c1a08]/65"></tbody>
                 </table>
               </div>
             </div>
