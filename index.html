@@ -685,7 +685,6 @@
 </div>
 <div class="order-columns">
 <div class="order-column">
-<h3 class="order-title">Datos del cliente</h3>
 <div><label for="cliFechaPedido" class="order-label">Fecha Pedido *</label>
 <div class="order-field"><i class="bi bi-calendar" aria-hidden="true"></i><input type="date" id="cliFechaPedido" required class="candelaria-input order-input" /></div></div>
 <div><label for="cliNombre" class="order-label">Nombre del Cliente *</label>
@@ -699,7 +698,6 @@
 <div class="order-field"><i class="bi bi-chat-left-text" aria-hidden="true"></i><input type="text" id="cliObs" placeholder="Ej: Bastante ají, portería..." class="candelaria-input order-input" /></div></div></div>
 </div>
 <div class="order-column">
-<h3 class="order-title">Productos</h3>
 <div class="candelaria-surface order-product order-product--pollo">
 <div class="order-art" aria-hidden="true"><img src="images/gallina.webp" alt="" class="art-gallina" /></div>
 <div><span class="order-name">Pollo</span><span class="flavor-unit-price text-xs text-[#b8c4ab]">$22.000 c/u</span></div>
@@ -725,10 +723,10 @@
 <button type="button" aria-label="Agregar Mixto" data-qty-target="cantMixto" data-qty-delta="1" class="w-9 h-9 rounded-xl candelaria-btn-primary font-black text-lg cursor-pointer">+</button>
 </div></div>
 <div class="order-payment">
-<div><span class="order-label">Medio de Pago</span><select id="cliPago" class="hidden"><option value="Efectivo">Efectivo</option><option value="Transferencia">Transferencia</option></select><div class="order-seg"><button type="button" data-seg-target="cliPago" data-seg-value="Efectivo" aria-pressed="true">💵 Efectivo</button><button type="button" data-seg-target="cliPago" data-seg-value="Transferencia" aria-pressed="false">🏦 Transferencia</button></div></div>
-<div><span class="order-label">Estado Compra</span><select id="cliEstadoCompra" class="hidden"><option value="Debe">Debe</option><option value="Pagado">Pagado</option></select><div class="order-seg"><button type="button" data-seg-target="cliEstadoCompra" data-seg-value="Debe" aria-pressed="true">⏳ Debe</button><button type="button" data-seg-target="cliEstadoCompra" data-seg-value="Pagado" aria-pressed="false">✅ Pagado</button></div></div>
+<div><span class="order-label">Medio de Pago</span><select id="cliPago" class="hidden"><option value="Efectivo">Efectivo</option><option value="Transferencia">Transferencia</option></select><div class="order-seg"><button type="button" data-seg-target="cliPago" data-seg-value="Efectivo" aria-pressed="true"><span class="seg-ico">💵 </span>Efectivo</button><button type="button" data-seg-target="cliPago" data-seg-value="Transferencia" aria-pressed="false"><span class="seg-ico">🏦 </span>Transferencia</button></div></div>
+<div><span class="order-label">Estado Compra</span><select id="cliEstadoCompra" class="hidden"><option value="Debe">Debe</option><option value="Pagado">Pagado</option></select><div class="order-seg"><button type="button" data-seg-target="cliEstadoCompra" data-seg-value="Debe" aria-pressed="true"><span class="seg-ico">⏳ </span>Debe</button><button type="button" data-seg-target="cliEstadoCompra" data-seg-value="Pagado" aria-pressed="false"><span class="seg-ico">✅ </span>Pagado</button></div></div>
 </div>
-<div class="order-bottom"><div><label for="valorDomicilio" class="order-label">Valor Domicilio ($)</label>
+<div class="order-bottom"><div><label for="valorDomicilio" class="order-label">Domicilio</label>
 <div class="order-field"><i class="bi bi-truck" aria-hidden="true"></i><input type="number" id="valorDomicilio" value="0" min="0" step="1" class="candelaria-input order-input" /></div></div></div>
 </div>
 </div>
