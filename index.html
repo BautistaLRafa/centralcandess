@@ -852,12 +852,12 @@
               </div>
               <div class="grid grid-cols-3 gap-3">
                 <div class="candelaria-card rounded-2xl p-4"><span class="text-[11px] font-bold block">CLIENTES</span><span id="clientsTotal" class="text-2xl font-black">0</span></div>
-                <div class="candelaria-card rounded-2xl p-4"><span class="text-[11px] font-bold block">EN MORA</span><span id="clientsDebtors" class="text-2xl font-black text-red-300">0</span></div>
+                <div class="candelaria-card rounded-2xl p-4"><span class="text-[11px] font-bold block">CARTERA</span><span id="clientsDebtors" class="text-2xl font-black text-red-300">0</span></div>
                 <div class="candelaria-card rounded-2xl p-4"><span class="text-[11px] font-bold block">SALDO PENDIENTE</span><span id="clientsBalance" class="text-2xl font-black text-[#e5c100]">$0</span></div>
               </div>
               <div class="flex flex-wrap items-center gap-3">
                 <input type="search" id="clientSearch" placeholder="Buscar por ID, nombre, teléfono o dirección..." class="candelaria-input flex-1 min-w-[200px] rounded-xl px-3.5 py-2.5 text-sm focus:outline-none" />
-                <label class="text-sm font-bold flex items-center gap-2"><input type="checkbox" id="clientOnlyDebt" /> Solo en mora</label>
+                <button type="button" id="clientOnlyDebt" aria-pressed="false" class="candelaria-btn-secondary px-4 py-2.5 rounded-xl text-sm font-bold cursor-pointer"><i class="bi bi-wallet2 mr-1"></i> Cartera</button>
               </div>
               <div class="overflow-x-auto rounded-2xl border border-[#2b4d16]/80">
                 <table class="w-full text-left border-collapse text-xs">
