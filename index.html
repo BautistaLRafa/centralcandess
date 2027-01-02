@@ -133,18 +133,6 @@
     </div>
   </div>
 
-  <!-- MODAL DE CONFIRMACIÓN DEL PEDIDO -->
-  <div id="orderConfirmModal" class="no-print hidden fixed inset-0 bg-[#050d03]/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-    <div class="candelaria-card rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-3">
-      <h3 class="text-xl font-extrabold text-[#a7e068] text-center">✅ Pedido registrado</h3>
-      <textarea id="orderConfirmText" rows="16" aria-label="Mensaje de confirmación" class="candelaria-input w-full rounded-xl p-3 text-sm focus:outline-none"></textarea>
-      <div class="grid grid-cols-2 gap-3">
-        <button type="button" data-action="close-order-confirm" class="candelaria-btn-secondary font-bold py-3 rounded-xl text-sm cursor-pointer">Continuar</button>
-        <button type="button" data-action="copy-order-confirm" class="candelaria-btn-primary font-black py-3 rounded-xl text-sm cursor-pointer">Copiar mensaje</button>
-      </div>
-    </div>
-  </div>
-
   <!-- MODAL DE PEDIDOS DEMORADOS -->
   <div id="alertModal" class="no-print hidden fixed inset-0 bg-[#050d03]/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
     <div class="candelaria-card rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
@@ -687,158 +675,113 @@
 
           <!-- VISTA 2: PEDIDOS + TABLA COMPACTA CON ESTADO DESPUÉS DE CLIENTE -->
           <section id="view-pedidos" class="app-view hidden space-y-6">
-            <div class="candelaria-card rounded-3xl p-6 sm:p-8 shadow-xl">
-              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#2b4d16]/80 pb-4 mb-6">
-                <div>
-                  <h2 class="text-2xl font-black text-[#e5c100] flex items-center gap-2">
-                    <i class="bi bi-basket-fill"></i>
-                    <span>Registrar Nuevo Pedido</span>
-                  </h2>
-                  <p id="orderPricingInfo" class="text-sm text-[#c4d0b8]">Precio unitario normal: <strong>$22.000</strong> • Selecciona un chip de descuento si aplica.</p>
-        </div>
-        <div class="flex flex-col items-end gap-2.5 shrink-0">
-          <div class="flex flex-wrap items-center justify-end gap-2">
-            <span class="text-xs font-extrabold uppercase tracking-wider text-[#b8c4ab] mr-1">Descuentos:</span>
-            <button
+            <div class="candelaria-card rounded-3xl p-5 sm:p-7 shadow-xl">
+<form id="orderForm" class="order-layout">
+<div class="order-main">
+<div class="border-b border-[#2b4d16]/80 pb-4">
+<h2 class="text-2xl font-black text-[#e5c100] flex items-center gap-2"><i class="bi bi-basket-fill"></i><span>Registrar Nuevo Pedido</span></h2>
+<p id="orderPricingInfo" class="text-sm text-[#c4d0b8]">Precio unitario normal: <strong>$22.000</strong> • Selecciona un chip de descuento si aplica.</p>
+</div>
+<div class="order-columns">
+<div class="order-column">
+<h3 class="order-title">Datos del cliente</h3>
+<div><label for="cliFechaPedido" class="order-label">Fecha Pedido *</label>
+<div class="order-field"><i class="bi bi-calendar" aria-hidden="true"></i><input type="date" id="cliFechaPedido" required class="candelaria-input order-input" /></div></div>
+<div><label for="cliNombre" class="order-label">Nombre del Cliente *</label>
+<div class="order-field"><i class="bi bi-person-fill" aria-hidden="true"></i><input type="text" id="cliNombre" required placeholder="Ej: María Fernanda Gómez" class="candelaria-input order-input" /></div></div>
+<div><label for="cliTel" class="order-label">Teléfono / WhatsApp *</label>
+<div class="order-field"><i class="bi bi-whatsapp" aria-hidden="true"></i><input type="tel" id="cliTel" required placeholder="Ej: 3001234567" class="candelaria-input order-input" /></div></div>
+<div id="clientSuggestions" class="hidden space-y-1"></div>
+<div><label for="cliDir" class="order-label">Barrio y Dirección *</label>
+<div class="order-field"><i class="bi bi-geo-alt" aria-hidden="true"></i><textarea id="cliDir" required rows="4" placeholder="Ej: Pescaíto, Cra 15 # 24-10" class="candelaria-input order-input order-address"></textarea></div></div>
+<div class="order-bottom"><div><label for="cliObs" class="order-label">Observación</label>
+<div class="order-field"><i class="bi bi-chat-left-text" aria-hidden="true"></i><input type="text" id="cliObs" placeholder="Ej: Bastante ají, portería..." class="candelaria-input order-input" /></div></div></div>
+</div>
+<div class="order-column">
+<h3 class="order-title">Productos</h3>
+<div class="candelaria-surface order-product">
+<div><span class="font-extrabold text-[#f4f4e6] block">🐔 Pollo</span><span class="flavor-unit-price text-xs text-[#b8c4ab]">$22.000 c/u</span></div>
+<div class="flex items-center gap-2">
+<button type="button" aria-label="Quitar Pollo" data-qty-target="cantPollo" data-qty-delta="-1" class="w-9 h-9 rounded-xl candelaria-btn-secondary font-black text-lg cursor-pointer">-</button>
+<input type="number" id="cantPollo" aria-label="Cantidad Pollo" value="0" min="0" class="qty-input candelaria-input w-12 text-center rounded-lg py-1 font-black text-[#e5c100]" />
+<button type="button" aria-label="Agregar Pollo" data-qty-target="cantPollo" data-qty-delta="1" class="w-9 h-9 rounded-xl candelaria-btn-primary font-black text-lg cursor-pointer">+</button>
+</div></div>
+<div class="candelaria-surface order-product">
+<div><span class="font-extrabold text-[#f4f4e6] block">🐷 Cerdo</span><span class="flavor-unit-price text-xs text-[#b8c4ab]">$22.000 c/u</span></div>
+<div class="flex items-center gap-2">
+<button type="button" aria-label="Quitar Cerdo" data-qty-target="cantCerdo" data-qty-delta="-1" class="w-9 h-9 rounded-xl candelaria-btn-secondary font-black text-lg cursor-pointer">-</button>
+<input type="number" id="cantCerdo" aria-label="Cantidad Cerdo" value="0" min="0" class="qty-input candelaria-input w-12 text-center rounded-lg py-1 font-black text-[#e5c100]" />
+<button type="button" aria-label="Agregar Cerdo" data-qty-target="cantCerdo" data-qty-delta="1" class="w-9 h-9 rounded-xl candelaria-btn-primary font-black text-lg cursor-pointer">+</button>
+</div></div>
+<div class="candelaria-surface order-product">
+<div><span class="font-extrabold text-[#f4f4e6] block">🥘 Mixto</span><span class="flavor-unit-price text-xs text-[#b8c4ab]">$22.000 c/u</span></div>
+<div class="flex items-center gap-2">
+<button type="button" aria-label="Quitar Mixto" data-qty-target="cantMixto" data-qty-delta="-1" class="w-9 h-9 rounded-xl candelaria-btn-secondary font-black text-lg cursor-pointer">-</button>
+<input type="number" id="cantMixto" aria-label="Cantidad Mixto" value="0" min="0" class="qty-input candelaria-input w-12 text-center rounded-lg py-1 font-black text-[#e5c100]" />
+<button type="button" aria-label="Agregar Mixto" data-qty-target="cantMixto" data-qty-delta="1" class="w-9 h-9 rounded-xl candelaria-btn-primary font-black text-lg cursor-pointer">+</button>
+</div></div>
+<div class="order-payment">
+<div><span class="order-label">Medio de Pago</span><select id="cliPago" class="hidden"><option value="Efectivo">Efectivo</option><option value="Transferencia">Transferencia</option></select><div class="order-seg"><button type="button" data-seg-target="cliPago" data-seg-value="Efectivo" aria-pressed="true">💵 Efectivo</button><button type="button" data-seg-target="cliPago" data-seg-value="Transferencia" aria-pressed="false">🏦 Transferencia</button></div></div>
+<div><span class="order-label">Estado Compra</span><select id="cliEstadoCompra" class="hidden"><option value="Debe">Debe</option><option value="Pagado">Pagado</option></select><div class="order-seg"><button type="button" data-seg-target="cliEstadoCompra" data-seg-value="Debe" aria-pressed="true">⏳ Debe</button><button type="button" data-seg-target="cliEstadoCompra" data-seg-value="Pagado" aria-pressed="false">✅ Pagado</button></div></div>
+</div>
+<div class="order-bottom"><div><label for="valorDomicilio" class="order-label">Valor Domicilio ($)</label>
+<div class="order-field"><i class="bi bi-truck" aria-hidden="true"></i><input type="number" id="valorDomicilio" value="0" min="0" step="1" class="candelaria-input order-input" /></div></div></div>
+</div>
+</div>
+</div>
+<aside class="order-summary">
+<h3 class="order-title">Resumen del pedido</h3>
+<span class="order-label">Descuentos</span>
+<div class="grid grid-cols-2 gap-2"><button
               type="button"
               id="btnDescClienteFiel"
               data-action="toggle-discount"
               data-discount-key="cliente_fiel"
               aria-pressed="false"
-              class="bg-[#050804] hover:bg-[#1a1026] border border-purple-500/40 rounded-xl px-3 py-1.5 text-center transition cursor-pointer flex flex-col items-center leading-tight"
+              class="bg-[#050804] hover:bg-[#1a1026] border border-purple-500/40 rounded-xl px-3 py-1.5 text-left transition cursor-pointer flex flex-col items-start leading-tight"
             >
               <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-700/80 text-purple-100">Cliente fiel</span>
               <span class="text-xs font-black text-white mt-1">-$2.000</span>
-            </button>
-            <button
+            </button><button
               type="button"
               id="btnDescFamiliar"
               data-action="toggle-discount"
               data-discount-key="familiar"
               aria-pressed="false"
-              class="bg-[#050804] hover:bg-[#0d1d2e] border border-blue-500/40 rounded-xl px-3 py-1.5 text-center transition cursor-pointer flex flex-col items-center leading-tight"
+              class="bg-[#050804] hover:bg-[#0d1d2e] border border-blue-500/40 rounded-xl px-3 py-1.5 text-left transition cursor-pointer flex flex-col items-start leading-tight"
             >
               <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-700/80 text-blue-100">Familiar</span>
               <span class="text-xs font-black text-white mt-1">-$3.000</span>
-            </button>
-            <button
+            </button><button
               type="button"
               id="btnDescEspecial"
               data-action="toggle-discount"
               data-discount-key="especial"
               aria-pressed="false"
-              class="bg-[#050804] hover:bg-[#2b140d] border border-orange-500/40 rounded-xl px-3 py-1.5 text-center transition cursor-pointer flex flex-col items-center leading-tight"
+              class="bg-[#050804] hover:bg-[#2b140d] border border-orange-500/40 rounded-xl px-3 py-1.5 text-left transition cursor-pointer flex flex-col items-start leading-tight"
             >
               <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-orange-800/80 text-orange-100">Especial</span>
               <span class="text-xs font-black text-white mt-1">-$4.000</span>
-            </button>
-            <button
+            </button><button
               type="button"
               id="btnDescPromo"
               data-action="toggle-discount"
               data-discount-key="promo"
               aria-pressed="false"
-              class="bg-[#050804] hover:bg-[#2b2208] border border-amber-500/40 rounded-xl px-3 py-1.5 text-center transition cursor-pointer flex flex-col items-center leading-tight"
+              class="bg-[#050804] hover:bg-[#2b2208] border border-amber-500/40 rounded-xl px-3 py-1.5 text-left transition cursor-pointer flex flex-col items-start leading-tight"
             >
               <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-600/80 text-amber-50">Promo</span>
               <span class="text-xs font-black text-white mt-1">-$6.000</span>
-            </button>
-          </div>
-          <div id="formTotalBox" class="candelaria-surface border-[#6f9b32]/60 px-4 py-2 rounded-2xl text-right transition-colors">
-            <span class="text-xs text-[#b8c4ab] block">Total Pedido</span>
-            <span id="formTotalDisplay" class="text-2xl font-black text-[#a7e068] transition-colors">$0</span>
-          </div>
-        </div>
-      </div>
-
-              <form id="orderForm" class="space-y-5">
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  <div>
-                    <label for="cliFechaPedido" class="block text-xs font-bold uppercase text-[#c4d0b8] mb-1.5">📅 Fecha Pedido *</label>
-                    <input type="date" id="cliFechaPedido" required class="candelaria-input w-full rounded-xl px-3.5 py-2.5 font-bold focus:outline-none" />
-                  </div>
-                  <div>
-                    <label for="cliNombre" class="block text-xs font-bold uppercase text-[#c4d0b8] mb-1.5">Nombre del Cliente *</label>
-                    <input type="text" id="cliNombre" required placeholder="Ej: María Fernanda Gómez" class="candelaria-input w-full rounded-xl px-3.5 py-2.5 focus:outline-none" />
-                  </div>
-                  <div>
-                    <label for="cliTel" class="block text-xs font-bold uppercase text-[#c4d0b8] mb-1.5">Teléfono / WhatsApp *</label>
-                    <input type="tel" id="cliTel" required placeholder="Ej: 3001234567" class="candelaria-input w-full rounded-xl px-3.5 py-2.5 focus:outline-none" />
-                  </div>
-                  <div>
-                    <label for="cliDir" class="block text-xs font-bold uppercase text-[#c4d0b8] mb-1.5">Dirección y Barrio *</label>
-                    <input type="text" id="cliDir" required placeholder="Ej: Cra 15 # 24-10, Pescaíto" class="candelaria-input w-full rounded-xl px-3.5 py-2.5 focus:outline-none" />
-                  </div>
-                </div>
-                <div id="clientSuggestions" class="hidden space-y-1"></div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div class="candelaria-surface rounded-2xl p-4 flex items-center justify-between">
-                    <div>
-                      <span class="font-extrabold text-[#f4f4e6] block">🐔 Pollo</span>
-                      <span class="flavor-unit-price text-xs text-[#b8c4ab]">$22.000 c/u</span>
-                    </div>
-                    <div class="flex items-center gap-2">
-                      <button type="button" data-qty-target="cantPollo" data-qty-delta="-1" class="w-9 h-9 rounded-xl candelaria-btn-secondary font-black text-lg cursor-pointer">-</button>
-                      <input type="number" id="cantPollo" value="0" min="0" class="qty-input candelaria-input w-12 text-center rounded-lg py-1 font-black text-[#e5c100]" />
-                      <button type="button" data-qty-target="cantPollo" data-qty-delta="1" class="w-9 h-9 rounded-xl candelaria-btn-primary font-black text-lg cursor-pointer">+</button>
-                    </div>
-                  </div>
-
-                  <div class="candelaria-surface rounded-2xl p-4 flex items-center justify-between">
-                    <div>
-                      <span class="font-extrabold text-[#f4f4e6] block">🐷 Cerdo</span>
-                      <span class="flavor-unit-price text-xs text-[#b8c4ab]">$22.000 c/u</span>
-                    </div>
-                    <div class="flex items-center gap-2">
-                      <button type="button" data-qty-target="cantCerdo" data-qty-delta="-1" class="w-9 h-9 rounded-xl candelaria-btn-secondary font-black text-lg cursor-pointer">-</button>
-                      <input type="number" id="cantCerdo" value="0" min="0" class="qty-input candelaria-input w-12 text-center rounded-lg py-1 font-black text-[#e5c100]" />
-                      <button type="button" data-qty-target="cantCerdo" data-qty-delta="1" class="w-9 h-9 rounded-xl candelaria-btn-primary font-black text-lg cursor-pointer">+</button>
-                    </div>
-                  </div>
-
-                  <div class="candelaria-surface rounded-2xl p-4 flex items-center justify-between">
-                    <div>
-                      <span class="font-extrabold text-[#f4f4e6] block">🥘 Mixto</span>
-                      <span class="flavor-unit-price text-xs text-[#b8c4ab]">$22.000 c/u</span>
-                    </div>
-                    <div class="flex items-center gap-2">
-                      <button type="button" data-qty-target="cantMixto" data-qty-delta="-1" class="w-9 h-9 rounded-xl candelaria-btn-secondary font-black text-lg cursor-pointer">-</button>
-                      <input type="number" id="cantMixto" value="0" min="0" class="qty-input candelaria-input w-12 text-center rounded-lg py-1 font-black text-[#e5c100]" />
-                      <button type="button" data-qty-target="cantMixto" data-qty-delta="1" class="w-9 h-9 rounded-xl candelaria-btn-primary font-black text-lg cursor-pointer">+</button>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  <div>
-                    <label for="valorDomicilio" class="block text-xs font-bold uppercase text-[#c4d0b8] mb-1.5"><i class="bi bi-truck mr-1"></i>Valor Domicilio ($)</label>
-                    <input type="number" id="valorDomicilio" value="0" min="0" step="1" class="candelaria-input w-full rounded-xl px-3.5 py-2.5 font-bold focus:outline-none" />
-                  </div>
-                  <div>
-                    <label for="cliPago" class="block text-xs font-bold uppercase text-[#c4d0b8] mb-1.5">💳 Medio de Pago</label>
-                    <select id="cliPago" class="candelaria-input w-full rounded-xl px-3.5 py-2.5 font-bold focus:outline-none">
-                      <option value="Efectivo">💵 Efectivo</option>
-                      <option value="Transferencia">🏦 Transferencia</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label for="cliEstadoCompra" class="block text-xs font-bold uppercase text-[#c4d0b8] mb-1.5">🧾 Estado Compra</label>
-                    <select id="cliEstadoCompra" class="candelaria-input w-full rounded-xl px-3.5 py-2.5 font-bold focus:outline-none">
-                      <option value="Debe">⏳ Debe</option>
-                      <option value="Pagado">✅ Pagado</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label for="cliObs" class="block text-xs font-bold uppercase text-[#c4d0b8] mb-1.5">📌 Observación</label>
-                    <input type="text" id="cliObs" placeholder="Ej: Bastante ají, portería..." class="candelaria-input w-full rounded-xl px-3.5 py-2.5 focus:outline-none" />
-                  </div>
-                </div>
-
-                <button type="submit" id="btnSubmitOrder" class="candelaria-btn-primary w-full font-black py-4 px-6 rounded-2xl text-base transition cursor-pointer">
-                  <i class="bi bi-check-circle-fill mr-1"></i> Guardar Pedido y Enviar a Cocina
-                </button>
-              </form>
+            </button></div>
+<div id="orderSummaryLines" class="order-lines"></div>
+<div id="formTotalBox" class="candelaria-surface border-[#6f9b32]/60 rounded-2xl px-4 py-3 flex items-center justify-between transition-colors">
+<span class="text-xs font-bold uppercase text-[#b8c4ab]">Total a pagar</span>
+<span id="formTotalDisplay" class="text-3xl font-black text-[#a7e068] transition-colors">$0</span>
+</div>
+<button type="submit" id="btnSubmitOrder" class="candelaria-btn-primary w-full font-black py-3.5 rounded-xl text-base transition cursor-pointer"><i class="bi bi-check-circle-fill mr-1"></i> Confirmar Pedido</button>
+<button type="button" data-action="copy-whatsapp" class="order-whatsapp"><i class="bi bi-whatsapp mr-1"></i> Copiar a WhatsApp</button>
+</aside>
+</form>
             </div>
 
             <!-- PANEL UNIFICADO INFERIOR: BUSCADOR, DETALLE AL DAR CLIC Y TABLA COMPACTA -->
